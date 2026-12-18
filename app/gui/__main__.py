@@ -1,0 +1,45 @@
+import platform
+import sys
+
+from PyQt6.QtWidgets import QApplication
+
+from app.gui.window import Console
+
+
+def initialize_platform():
+    # CPython 3.11 shells out to cmd /c ver on the first platform.system() call.
+    # Populate the cached result before Uvicorn starts its worker thread.
+    if sys.platform == "win32" and hasattr(platform, "_syscmd_ver"):
+        original = platform._syscmd_ver
+        try:
+            platform._syscmd_ver = lambda: (
+                "Windows",
+                "",
+                ".".join(map(str, sys.getwindowsversion().platform_version)),
+            )
+            platform.uname()
+        finally:
+            platform._syscmd_ver = original
+
+
+def main():
+    initialize_platform()
+    app = QApplication(sys.argv)
+    app.setStyle("Fusion")
+    window = Console()
+    window.enable_tray()
+    window.show()
+    try:
+        return_code = app.exec()
+    finally:
+        # Qt can leave the event loop without delivering a window close event.
+        if window.worker:
+            window.worker.stop()
+            window.worker.wait()
+        if window.lookup:
+            window.lookup.wait()
+    sys.exit(return_code)
+
+
+if __name__ == "__main__":
+    main()
