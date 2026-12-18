@@ -18,6 +18,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-python@v6
         with:
           python-version: '3.11.9'
@@ -48,6 +49,23 @@ jobs:
           $expected = (Get-Content "$setup.sha256" -Raw).Split(' ')[0]
           if ((Get-FileHash $setup -Algorithm SHA256).Hash -ne $expected) { throw 'Checksum mismatch' }
           git archive --format=zip --prefix="$base/" --output="dist/$base-source.zip" HEAD
+      - name: Package Windows ZIP and generate changelog
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $base = "OCS-AI-Search-$env:VERSION"
+          python -m zipfile -c "dist/$base-windows-x64.zip" build/windows/payload/OCS-AI-Search
+          foreach ($zip in Get-ChildItem dist/*.zip) {
+            $hash = (Get-FileHash $zip.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $($zip.Name)" | Set-Content "$($zip.FullName).sha256" -Encoding ascii
+          }
+          $notes = "docs/releases/v$env:VERSION.md"
+          $previous = git tag --merged HEAD --sort=-version:refname --list 'v*.*.*' | Where-Object { $_ -ne "v$env:VERSION" } | Select-Object -First 1
+          $range = if ($previous) { "$previous..HEAD" } else { 'HEAD' }
+          if (Test-Path $notes) { Copy-Item $notes dist/release-notes.md }
+          "" , "## Changes in v$env:VERSION", "" | Add-Content dist/release-notes.md
+          git log --no-merges -50 --format='- %s (%h)' $range | Add-Content dist/release-notes.md
+          "", "## Downloads", "", "Run the Windows x64 setup or extract the Windows ZIP. Each download has a matching SHA-256 file." | Add-Content dist/release-notes.md
       - uses: actions/upload-artifact@v4
         with:
           name: windows-x64
@@ -55,7 +73,7 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
-  draft:
+  publish:
     if: github.event_name == 'push' && github.ref_type == 'tag'
     needs: build
     runs-on: ubuntu-latest
@@ -66,21 +84,19 @@ jobs:
         with:
           name: windows-x64
           path: dist
-      - name: Prepare release for manual publication
+      - name: Publish stable release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           tag="$GITHUB_REF_NAME"
-          notes="docs/releases/$tag.md"
-          args=(--generate-notes)
-          if unzip -p dist/*-source.zip "*/$notes" > notes.md && test -s notes.md; then
-            args=(--notes-file notes.md)
-          fi
+          cd dist
+          sha256sum -c *.sha256
           if draft=$(gh release view "$tag" --json isDraft --jq .isDraft); then
             if [[ "$draft" == true ]]; then
-              gh release upload "$tag" dist/* --clobber
+              gh release upload "$tag" *.exe *.zip *.sha256 --clobber
+              gh release edit "$tag" --notes-file release-notes.md --draft=false --prerelease=false --latest
             fi
           else
-            gh release create "$tag" dist/* --verify-tag --draft --title "OCS AI Search $tag" "${args[@]}"
+            gh release create "$tag" *.exe *.zip *.sha256 --verify-tag --title "OCS AI Search $tag" --notes-file release-notes.md --latest
           fi
