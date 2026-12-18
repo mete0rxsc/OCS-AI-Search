@@ -41,3 +41,33 @@ Name: "{userdesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#AppExe}"; Flags: nowait; Check: IsUpdate
+
+[Code]
+function OpenProcess(Access: LongWord; Inherit: Boolean; PID: LongWord): LongWord;
+  external 'OpenProcess@kernel32.dll stdcall';
+function WaitForSingleObject(Handle: LongWord; Timeout: LongWord): LongWord;
+  external 'WaitForSingleObject@kernel32.dll stdcall';
+function CloseHandle(Handle: LongWord): Boolean;
+  external 'CloseHandle@kernel32.dll stdcall';
+
+function IsUpdate: Boolean;
+begin
+  Result := WizardSilent and (ExpandConstant('{param:OCSUPDATE|0}') = '1');
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  PID, Handle: LongWord;
+begin
+  Result := '';
+  if not IsUpdate then Exit;
+  PID := StrToIntDef(ExpandConstant('{param:OCSPID|0}'), 0);
+  if PID = 0 then Exit;
+  Handle := OpenProcess($00100000, False, PID);
+  if Handle <> 0 then begin
+    if WaitForSingleObject(Handle, 30000) <> 0 then
+      Result := 'Close OCS AI Search and retry the update.';
+    CloseHandle(Handle);
+  end;
+end;

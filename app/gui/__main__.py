@@ -3,6 +3,7 @@ import sys
 
 from PyQt6.QtWidgets import QApplication
 
+from app.gui.updates import Updater
 from app.gui.window import Console
 
 
@@ -28,10 +29,12 @@ def main():
     app.setStyle("Fusion")
     window = Console()
     window.enable_tray()
+    updater = Updater(window)
     window.show()
     try:
         return_code = app.exec()
     finally:
+        updater.stop()
         # Qt can leave the event loop without delivering a window close event.
         if window.worker:
             window.worker.stop()

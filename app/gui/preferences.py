@@ -15,6 +15,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from app import __version__
 from app.core.config import (
     CUSTOM_FORMATS,
     SEARCH_KEYS,
@@ -389,6 +390,13 @@ class Preferences(QObject):
 
     def general_page(self):
         panel, form = page("通用设置")
+        actions = QWidget()
+        buttons = box(actions, 8)
+        self.changelog = Button("更新日志")
+        self.update_check = Button("检查更新", "refresh-cw")
+        buttons.addWidget(self.changelog)
+        buttons.addWidget(self.update_check)
+        self.update_status = row(form, f"软件更新  ·  v{__version__}", actions, "每 10 分钟自动检查一次")
         row(
             form,
             "Liquid Glass",

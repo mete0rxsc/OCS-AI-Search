@@ -196,6 +196,8 @@ def main() -> None:
             f"{ROOT / 'app/gui/icons/*.svg'};app/gui/icons",
             "--add-data",
             f"{ROOT / 'app/gui/assets/optics.png'};app/gui/assets",
+            "--add-data",
+            f"{ROOT / 'docs/releases/*.md'};docs/releases",
             str(ROOT / "app/gui/__main__.py"),
         ],
         check=True,

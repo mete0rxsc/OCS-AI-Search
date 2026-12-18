@@ -289,6 +289,7 @@ class Console(QWidget):
                 "REDUCE_MOTION",
                 "BACKGROUND_PATH",
                 "BACKGROUND_ENABLED",
+                "SKIPPED_UPDATE",
             }:
                 self.worker.configure(settings)
             if (initial.port, initial.host, initial.ai_max_connections) != (

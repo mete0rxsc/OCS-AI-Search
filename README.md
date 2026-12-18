@@ -6,7 +6,9 @@
 
 ## Windows 安装版
 
-1. 在 Windows 10 x64 或 Windows 11 x64 上运行 `OCS-AI-Search-1.0.3-windows-x64-Setup.exe`。安装向导会为当前用户安装桌面程序、独立 Python 运行时、PyQt6 和两份使用说明。升级时先退出旧版，再选择原安装目录。
+启动时及每 10 分钟检查 GitHub 正式版。在「通用设置」可手动检查更新和查看更新日志。弹窗可选「立即更新」「稍后再说」「不再提示此版本」。检查超时后通过 gh-proxy.com 重试。安装包优先经该代理下载，失败时直连 GitHub。通过 GitHub 的 SHA-256 校验后自动覆盖安装并重启。v1.0.3 及更早版本需先手动安装一次。
+
+1. 在 Windows 10 x64 或 Windows 11 x64 上运行 `OCS-AI-Search-1.0.4-windows-x64-Setup.exe`。安装向导会为当前用户安装桌面程序、独立 Python 运行时、PyQt6 和两份使用说明。升级时先退出旧版，再选择原安装目录。
 2. 从开始菜单打开 **OCS AI Search**。在「AI 答题」填写接口地址、API Key 和模型名。设置自动保存。图片题需要支持视觉输入的模型。
 3. 等待「服务运行中」，点击「复制OCS题库配置」，将完整数组导入 OCS。在用户脚本管理器中允许本机地址。题库缓存和网页搜索可按需开启。
 4. 使用 PowerShell 检查本机服务。若界面显示其他端口，请替换命令中的 `8000`。
@@ -180,7 +182,7 @@ build/pack-env/Scripts/python.exe -m pip install -r tools/windows/requirements.t
 build/pack-env/Scripts/python.exe -m tools.windows.build
 ```
 
-安装程序和 `.exe.sha256` 校验文件位于 `dist/`。可用 `Get-FileHash -Algorithm SHA256 .\dist\OCS-AI-Search-1.0.3-windows-x64-Setup.exe` 核对文件。当前使用 PyPI 版 PyQt6，按 GPLv3 分发时需提供相应源码和许可。安装目录的 `licenses/` 包含第三方许可文本。
+安装程序和 `.exe.sha256` 校验文件位于 `dist/`。可用 `Get-FileHash -Algorithm SHA256 .\dist\OCS-AI-Search-1.0.4-windows-x64-Setup.exe` 核对文件。当前使用 PyPI 版 PyQt6，按 GPLv3 分发时需提供相应源码和许可。安装目录的 `licenses/` 包含第三方许可文本。
 
 ## 安全
 
