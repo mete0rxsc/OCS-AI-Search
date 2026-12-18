@@ -31,8 +31,7 @@ def qt():
 def test_background_settings_persist_with_white_fallback(qt, tmp_path, monkeypatch):
     path = tmp_path / ".env"
     window = Console(path, autostart=False)
-    assert window.wall.isNull() and "LIQUID_GLASS" not in window.prefs.fields
-    window.prefs.fields["BACKGROUND_ENABLED"].click()
+    assert window.prefs.fields["BACKGROUND_ENABLED"].isChecked() and "LIQUID_GLASS" not in window.prefs.fields
     assert not window.wall.isNull()
     picture = tmp_path / "自定义 #1.png"
     image = QImage(40, 20, QImage.Format.Format_RGB32)
