@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import os
 import sys
 from pathlib import Path
@@ -11,35 +12,41 @@ from PyQt6.QtWidgets import QApplication
 from app import __version__
 from app.core.config import DATA_ROOT, PROJECT_ROOT
 from app.gui.update_dialog import UpdateDialog
-from app.services.updates import download, latest, version
+from app.services.updates import download, failure_reason, latest, version
 
 
 class UpdateTask(QThread):
     progress = pyqtSignal(str, int, float)
 
-    def __init__(self, release=None):
+    def __init__(self, release=None, node=None):
         super().__init__()
+        self.node = node
         self.release = release
         self.result = None
         self.error = ""
 
+    async def transfer(self, headers):
+        async with httpx.AsyncClient(follow_redirects=True, headers=headers) as client:
+            return await download(
+                client,
+                self.release,
+                DATA_ROOT / "updates",
+                self.progress.emit,
+                self.isInterruptionRequested,
+                self.node,
+            )
+
     def run(self):
         try:
-            with httpx.Client(
-                follow_redirects=True, headers={"User-Agent": f"OCS-AI-Search/{__version__}"}
-            ) as client:
-                if self.release is None:
+            headers = {"User-Agent": f"OCS-AI-Search/{__version__}"}
+            if self.release is None:
+                with httpx.Client(follow_redirects=True, headers=headers) as client:
                     self.result = latest(client)
-                else:
-                    self.result = download(
-                        client,
-                        self.release,
-                        DATA_ROOT / "updates",
-                        self.progress.emit,
-                        self.isInterruptionRequested,
-                    )
-        except httpx.HTTPError:
-            self.error = "连接更新服务失败，请检查网络后重试"
+            else:
+                self.result = asyncio.run(self.transfer(headers))
+        except httpx.HTTPError as exc:
+            stage = "获取 GitHub 校验文件" if self.release else "检查更新"
+            self.error = f"{stage}失败 · {failure_reason(exc)}"
         except (OSError, ValueError) as exc:
             self.error = f"更新失败 · {exc}"
 
@@ -138,7 +145,7 @@ class Updater(QObject):
         if self.task:
             return
         self.dialog.downloading()
-        self.start(UpdateTask(self.dialog.release))
+        self.start(UpdateTask(self.dialog.release, self.dialog.nodes.currentData()))
 
     def start(self, task):
         self.task = task

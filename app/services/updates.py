@@ -1,12 +1,11 @@
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import re
 import tempfile
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
-from threading import Event, Lock
 from time import monotonic
 
 import httpx
@@ -17,6 +16,7 @@ REPO = "mete0rxsc/OCS-AI-Search"
 API = f"https://api.github.com/repos/{REPO}/releases/latest"
 API_PROXY = "https://gh-proxy.com/"
 DOWNLOAD_ROUTES = ("v4.gh-proxy.org", "gh-proxy.org", "v6.gh-proxy.org", "")
+IDLE_SECONDS = 90
 CHUNK_SIZE = 4 * 1024 * 1024
 PARALLEL_THRESHOLD = 2 * CHUNK_SIZE
 MAX_SIZE = 512 * 1024 * 1024
@@ -83,27 +83,42 @@ def latest(client):
     raise ValueError("新版安装包尚未就绪，请稍后重试")
 
 
-class _Transfer:
-    """Keep partial ranges across routes. Verify the assembled file before installation."""
+def route_url(host, url):
+    if host not in DOWNLOAD_ROUTES:
+        raise ValueError("未知下载节点")
+    return f"https://{host}/{url}" if host else url
 
+
+def failure_reason(exc):
+    if isinstance(exc, httpx.HTTPStatusError):
+        return f"HTTP {exc.response.status_code}"
+    if isinstance(exc, httpx.ConnectTimeout):
+        return "连接超时"
+    if isinstance(exc, httpx.TimeoutException):
+        return "请求超时"
+    if isinstance(exc, httpx.HTTPError):
+        return f"连接失败（{type(exc).__name__}）"
+    return str(exc)
+
+
+class _Transfer:
     def __init__(self, client, output, size, progress, cancelled):
         self.client = client
         self.output = output
         self.size = size
         self.progress = progress
         self.cancelled = cancelled
-        self.lock = Lock()
-        self.failed = Event()
-        self.received = 0
         self.offsets = {}
+        self.received = 0
 
     def reset(self):
         self.offsets.clear()
         self.received = 0
+        self.last_bytes = 0
         self.output.seek(0)
         self.output.truncate()
 
-    def consume(self, response, part, start, end):
+    async def consume(self, response, part, start, end):
         response.raise_for_status()
         if response.status_code == 206:
             if response.headers.get("Content-Range") != f"bytes {start}-{end - 1}/{self.size}":
@@ -111,103 +126,107 @@ class _Transfer:
         elif response.status_code != 200 or start or end != self.size:
             raise ValueError("下载线路未返回请求的分段")
         offset = start
-        for block in response.iter_bytes(128 * 1024):
-            if self.cancelled() or self.failed.is_set():
+        async for block in response.aiter_bytes():
+            if self.cancelled():
                 return
             if offset + len(block) > end:
                 raise ValueError("安装包大小不符")
-            with self.lock:
-                self.output.seek(offset)
-                self.output.write(block)
-                offset += len(block)
-                self.offsets[part] = offset
-                self.received += len(block)
-                now = monotonic()
-                elapsed = now - self.last_update
-                if elapsed >= 0.25 or self.received == self.size:
-                    speed = (self.received - self.last_bytes) / max(elapsed, 0.001)
-                    self.progress(self.route, self.received, speed)
-                    self.last_bytes, self.last_update = self.received, now
+            # All writers run on the same event loop, without awaiting between seek and write.
+            self.output.seek(offset)
+            self.output.write(block)
+            offset += len(block)
+            self.offsets[part] = offset
+            self.received += len(block)
+            self.last_data = monotonic()
+            elapsed = self.last_data - self.last_update
+            if elapsed >= 0.25 or self.received == self.size:
+                speed = (self.received - self.last_bytes) / max(elapsed, 0.001)
+                self.progress(self.route, self.received, speed)
+                self.last_bytes, self.last_update = self.received, self.last_data
         if offset != end:
             raise ValueError("安装包下载不完整")
-
-    def segment(self, part):
-        if self.cancelled() or self.failed.is_set():
-            return
-        start = self.offsets.get(part, part)
-        end = min(part + CHUNK_SIZE, self.size)
-        try:
-            with self.request(start, end) as response:
-                self.consume(response, part, start, end)
-        except (httpx.HTTPError, OSError, ValueError):
-            self.failed.set()
-            raise
 
     def request(self, start, end):
         headers = {"Accept-Encoding": "identity"}
         if start or end != self.size:
             headers["Range"] = f"bytes={start}-{end - 1}"
         return self.client.stream(
-            "GET", self.url, headers=headers, timeout=httpx.Timeout(18, connect=8)
+            "GET", self.url, headers=headers, timeout=httpx.Timeout(15, connect=10, read=None)
         )
 
-    def fetch(self, host, url):
-        self.route = host or "GitHub 直连"
-        self.url = f"https://{host}/{url}" if host else url
-        self.failed.clear()
-        if self.size < PARALLEL_THRESHOLD:
-            self.reset()
-        self.last_bytes, self.last_update = self.received, monotonic()
-        self.progress(self.route, self.received, 0)
-        if self.size < PARALLEL_THRESHOLD:
-            with self.request(0, self.size) as response:
-                self.consume(response, 0, 0, self.size)
-            return
-        # A server ignoring Range returns a single full response. Detect this before
-        # starting concurrent requests, so only one writer ever handles that case.
-        pending = [
+    async def segments(self, pending):
+        for part in pending:
+            if self.cancelled():
+                return
+            start = self.offsets.get(part, part)
+            end = min(part + CHUNK_SIZE, self.size)
+            async with self.request(start, end) as response:
+                await self.consume(response, part, start, end)
+
+    async def fetch_parts(self):
+        chunk = CHUNK_SIZE if self.size >= PARALLEL_THRESHOLD else self.size
+        pending = iter(
             part
-            for part in range(0, self.size, CHUNK_SIZE)
-            if self.offsets.get(part, part) < min(part + CHUNK_SIZE, self.size)
-        ]
-        if not pending:
+            for part in range(0, self.size, chunk)
+            if self.offsets.get(part, part) < min(part + chunk, self.size)
+        )
+        part = next(pending, None)
+        if part is None:
             return
-        part = pending[0]
         start = self.offsets.get(part, part)
-        end = min(part + CHUNK_SIZE, self.size)
-        with self.request(start, end) as response:
+        end = min(part + chunk, self.size)
+        async with self.request(start, end) as response:
+            response.raise_for_status()
             if response.status_code == 200:
                 self.reset()
-                self.last_bytes = 0
                 self.progress(self.route, 0, 0)
                 try:
-                    self.consume(response, 0, 0, self.size)
-                except (httpx.HTTPError, ValueError):
-                    # A partial full response spans more than one chunk.
-                    self.reset()
+                    await self.consume(response, 0, 0, self.size)
+                except (httpx.HTTPError, ValueError, asyncio.CancelledError):
+                    if chunk < self.size:
+                        self.reset()
                     raise
                 return
-            response.raise_for_status()
-            with ThreadPoolExecutor(max_workers=2) as pool:
-                others = [pool.submit(self.segment, p) for p in pending[1:3]]
-                try:
-                    self.consume(response, part, start, end)
-                    for future in others:
-                        future.result()
-                finally:
-                    self.failed.set()
-        self.failed.clear()
-        if pending[3:] and not self.cancelled():
-            with ThreadPoolExecutor(max_workers=3) as pool:
-                for _ in pool.map(self.segment, pending[3:]):
-                    pass
+            workers = [asyncio.create_task(self.segments(pending)) for _ in range(2)]
+
+            async def first():
+                await self.consume(response, part, start, end)
+                await self.segments(pending)
+
+            workers.append(asyncio.create_task(first()))
+            try:
+                await asyncio.gather(*workers)
+            finally:
+                for worker in workers:
+                    worker.cancel()
+                await asyncio.gather(*workers, return_exceptions=True)
+
+    async def fetch(self, host, url):
+        self.route = host or "GitHub 直连"
+        self.url = route_url(host, url)
+        self.last_bytes = self.received
+        self.last_data = self.last_update = monotonic()
+        self.progress(self.route, self.received, 0)
+        job = asyncio.create_task(self.fetch_parts())
+        try:
+            while not job.done():
+                if self.cancelled():
+                    return
+                if monotonic() - self.last_data >= IDLE_SECONDS:
+                    raise ValueError(f"连续 {IDLE_SECONDS} 秒未收到数据")
+                await asyncio.wait([job], timeout=0.25)
+            await job
+        finally:
+            job.cancel()
+            await asyncio.gather(job, return_exceptions=True)
 
 
-def download(client, release, directory: Path, progress, cancelled):
+async def download(client, release, directory: Path, progress, cancelled, node=None):
+    routes = DOWNLOAD_ROUTES if node is None else (node,)
     # A proxy can deliver the binary, but only GitHub may supply its expected digest.
     expected = release.digest
     if not expected:
-        response = client.get(release.url + ".sha256", timeout=15)
+        response = await client.get(release.url + ".sha256", timeout=15)
         response.raise_for_status()
         fields = response.text.split()
         if len(fields) != 2 or fields[1] != release.filename:
@@ -221,14 +240,14 @@ def download(client, release, directory: Path, progress, cancelled):
         path = Path(staging) / "installer.part"
         with path.open("w+b") as output:
             transfer = _Transfer(client, output, release.size, progress, cancelled)
-            for host in DOWNLOAD_ROUTES:
+            for host in routes:
                 if cancelled():
                     return None
                 try:
-                    transfer.fetch(host, release.url)
-                except (httpx.HTTPError, ValueError):
-                    if not host:
-                        raise
+                    await transfer.fetch(host, release.url)
+                except (httpx.HTTPError, ValueError) as exc:
+                    if host == routes[-1]:
+                        raise ValueError(f"{transfer.route} · {failure_reason(exc)}") from exc
                     continue
                 if cancelled():
                     return None
@@ -236,8 +255,8 @@ def download(client, release, directory: Path, progress, cancelled):
                 digest = hashlib.file_digest(output, "sha256").hexdigest()
                 if transfer.received == release.size and digest == expected.lower():
                     break
-                if not host:
-                    raise ValueError("安装包 SHA-256 校验失败")
+                if host == routes[-1]:
+                    raise ValueError(f"{transfer.route} · 安装包 SHA-256 校验失败")
                 transfer.reset()
         if cancelled():
             return None

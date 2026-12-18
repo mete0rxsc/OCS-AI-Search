@@ -1,12 +1,98 @@
 from __future__ import annotations
 
-from PyQt6.QtCore import pyqtSignal
+import asyncio
+from time import monotonic
+
+import httpx
+from PyQt6.QtCore import QObject, QRunnable, QThreadPool, pyqtSignal
 from PyQt6.QtGui import QTextCursor, QTextDocument
-from PyQt6.QtWidgets import QDialog, QProgressBar, QTextEdit, QWidget
+from PyQt6.QtWidgets import QComboBox, QDialog, QProgressBar, QTextEdit, QWidget
 
 from app import __version__
 from app.gui.theme import BLUE, GREEN, RED, SOFT, Button, animate, box, label, motion, picture
-from app.services.updates import Release
+from app.services.updates import DOWNLOAD_ROUTES, Release, route_url
+
+
+class ProbeSignals(QObject):
+    result = pyqtSignal(int, str)
+
+
+class NodeProbe(QRunnable):
+    def __init__(self, url):
+        super().__init__()
+        self.url = url
+        self.signals = ProbeSignals()
+
+    async def measure(self, client, index, host):
+        start = monotonic()
+        try:
+            async with asyncio.timeout(10):
+                async with client.stream(
+                    "GET",
+                    route_url(host, self.url),
+                    headers={"Range": "bytes=0-0", "Accept-Encoding": "identity"},
+                ) as response:
+                    response.raise_for_status()
+                    first = await anext(response.aiter_bytes(1), b"")
+                    result = (
+                        f"{round((monotonic() - start) * 1000)} ms" if first == b"M" else "响应异常"
+                    )
+        except (TimeoutError, httpx.TimeoutException):
+            result = "超时"
+        except httpx.HTTPStatusError as exc:
+            result = f"HTTP {exc.response.status_code}"
+        except httpx.HTTPError:
+            result = "连接失败"
+        self.signals.result.emit(index, result)
+
+    async def probe(self):
+        async with httpx.AsyncClient(
+            follow_redirects=True,
+            timeout=10,
+            headers={"User-Agent": f"OCS-AI-Search/{__version__}"},
+        ) as client:
+            await asyncio.gather(
+                *(self.measure(client, i, host) for i, host in enumerate(DOWNLOAD_ROUTES, 1))
+            )
+
+    def run(self):
+        asyncio.run(self.probe())
+
+
+class NodeSelector(QComboBox):
+    def __init__(self, url):
+        super().__init__()
+        self.url = url
+        self.pending = 0
+        self.setAccessibleName("下载节点")
+        self.setToolTip("展开测量安装包首字节延迟。手动选择后仅使用该节点。")
+        self.setFixedSize(300, 34)
+        self.setStyleSheet("""
+            QComboBox {background:white; border:1px solid #d1d1d1; border-radius:5px; padding:0 10px;}
+            QComboBox:focus {border-color:#0f6cbd;}
+            QComboBox QAbstractItemView {background:white; padding:4px; selection-background-color:#e7f0fa; selection-color:#115ea3;}
+            QComboBox QAbstractItemView::item {min-height:30px; padding:2px 8px;}
+        """)
+        self.addItem("自动切换（优先 IPv4）", None)
+        for host in DOWNLOAD_ROUTES:
+            self.addItem(host or "GitHub 直连", host)
+
+    def showPopup(self):
+        if not self.pending:
+            self.pending = len(DOWNLOAD_ROUTES)
+            for index in range(1, self.count()):
+                self.display_result(index, "测速中…")
+            probe = NodeProbe(self.url)
+            probe.signals.result.connect(self.measured)
+            QThreadPool.globalInstance().start(probe)
+        super().showPopup()
+
+    def display_result(self, index, result):
+        self.setItemText(index, f"{self.itemData(index) or 'GitHub 直连'}    ·    {result}")
+
+    def measured(self, index, result):
+        self.pending -= 1
+        self.display_result(index, result)
 
 
 class ReleaseNotes(QTextEdit):
@@ -70,6 +156,13 @@ class UpdateDialog(QDialog):
             layout.addLayout(actions)
             return
 
+        self.resize(600, 520)
+        selector = box()
+        selector.addWidget(label("下载节点", 14, bold=True))
+        selector.addStretch()
+        self.nodes = NodeSelector(release.url)
+        selector.addWidget(self.nodes)
+        layout.addLayout(selector)
         self.progress = QWidget()
         rows = box(self.progress, 8, vertical=True)
         stats = box()
@@ -117,6 +210,7 @@ class UpdateDialog(QDialog):
         self.now.setDefault(True)
 
     def downloading(self):
+        self.nodes.setEnabled(False)
         self.title.setText("正在下载更新")
         self.skip.hide()
         self.now.hide()
@@ -147,6 +241,7 @@ class UpdateDialog(QDialog):
         self.percent.setText(f"{count * 100 // size}%")
 
     def failed(self, message):
+        self.nodes.setEnabled(True)
         self.title.setText("更新失败")
         self.progress.hide()
         self.hint.hide()
