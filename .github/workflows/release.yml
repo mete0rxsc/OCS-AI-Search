@@ -1,0 +1,86 @@
+name: Windows release
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      PYTHONUTF8: '1'
+      GIT_DEFAULT_HASH: sha256
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11.9'
+          architecture: x64
+      - name: Check version
+        shell: pwsh
+        run: |
+          $version = python -c "from app import __version__; print(__version__)"
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid app version' }
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -cne "v$version") {
+            throw "Expected tag v$version"
+          }
+          "VERSION=$version" >> $env:GITHUB_ENV
+      - name: Build Windows x64 installer
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          python -m venv build/pack-env
+          $python = 'build/pack-env/Scripts/python.exe'
+          & $python -m pip install -r tools/windows/requirements.txt
+          & $python -m pip check
+          & $python -m tools.windows.build
+      - name: Verify checksum and archive tracked source
+        shell: pwsh
+        run: |
+          $base = "OCS-AI-Search-$env:VERSION"
+          $setup = "dist/$base-windows-x64-Setup.exe"
+          $expected = (Get-Content "$setup.sha256" -Raw).Split(' ')[0]
+          if ((Get-FileHash $setup -Algorithm SHA256).Hash -ne $expected) { throw 'Checksum mismatch' }
+          git archive --format=zip --prefix="$base/" --output="dist/$base-source.zip" HEAD
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: dist/*
+          if-no-files-found: error
+          compression-level: 0
+
+  draft:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-x64
+          path: dist
+      - name: Prepare release for manual publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag="$GITHUB_REF_NAME"
+          notes="docs/releases/$tag.md"
+          args=(--generate-notes)
+          if unzip -p dist/*-source.zip "*/$notes" > notes.md && test -s notes.md; then
+            args=(--notes-file notes.md)
+          fi
+          if draft=$(gh release view "$tag" --json isDraft --jq .isDraft); then
+            if [[ "$draft" == true ]]; then
+              gh release upload "$tag" dist/* --clobber
+            fi
+          else
+            gh release create "$tag" dist/* --verify-tag --draft --title "OCS AI Search $tag" "${args[@]}"
+          fi
