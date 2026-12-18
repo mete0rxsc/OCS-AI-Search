@@ -8,7 +8,7 @@ OCS AI Search runs a local HTTP service for OCS `AnswererWrapper`. It sends ques
 
 The app checks GitHub for stable releases on startup and every 10 minutes. Open General Settings to check manually or read the changelog. Choose Update now, Later or Skip this version. Checks retry via gh-proxy.com on timeout. Downloads use the proxy first, then GitHub directly. The installer must match GitHub’s SHA-256 before the app upgrades in place and restarts. Users on v1.0.3 or earlier need to install this update manually once.
 
-1. Run `OCS-AI-Search-1.0.4-windows-x64-Setup.exe` on Windows 10 or 11 x64. The installer includes the desktop application, a standalone Python runtime, PyQt6 and both guides. To upgrade, close the running application and select its existing folder.
+1. Run `OCS-AI-Search-1.0.5-windows-x64-Setup.exe` on Windows 10 or 11 x64. The installer includes the desktop application, a standalone Python runtime, PyQt6 and both guides. To upgrade, close the running application and select its existing folder.
 2. Open **OCS AI Search** from the Start menu. In **AI 答题** (AI answers), enter your API base URL, key and model name. Edits are saved automatically. Choose a vision model for questions with images.
 3. Wait for **服务运行中** (running). Click **复制OCS题库配置** (copy OCS configuration), paste the entire array into OCS and allow loopback access in the userscript manager.
 4. Check the service in PowerShell. Replace `8000` with the port shown in the app if it changed.
@@ -167,6 +167,6 @@ build/pack-env/Scripts/python.exe -m pip install -r tools/windows/requirements.t
 build/pack-env/Scripts/python.exe -m tools.windows.build
 ```
 
-The builder verifies the embedded CPython archive, Inno Setup 6.4.3 and the Chinese translation by SHA-256. It runs a PyQt6 rendering check before creating the installer and checksum in `dist/`. The version comes from `app/__init__.py`. Verify the output with `Get-FileHash -Algorithm SHA256 .\dist\OCS-AI-Search-1.0.4-windows-x64-Setup.exe`.
+The builder verifies the embedded CPython archive, Inno Setup 6.4.3 and the Chinese translation by SHA-256. It runs a PyQt6 rendering check before creating the installer and checksum in `dist/`. The version comes from `app/__init__.py`. Verify the output with `Get-FileHash -Algorithm SHA256 .\dist\OCS-AI-Search-1.0.5-windows-x64-Setup.exe`.
 
 The PyPI build of PyQt6 uses GPLv3. Supply the corresponding source and applicable licenses when distributing under GPLv3. Third-party license texts are included under `licenses/` in the installation directory.
