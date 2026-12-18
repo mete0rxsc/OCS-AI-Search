@@ -26,7 +26,7 @@ from app.core.config import (
     save_env,
 )
 from app.gui.cache_preview import CachePreview
-from app.gui.glass import (
+from app.gui.theme import (
     INK,
     RED,
     SOFT,
@@ -60,12 +60,11 @@ def choices(items, selected):
         menu.addItem(text, value)
     menu.setCurrentIndex(menu.findData(selected.lower()))
     menu.setStyleSheet("""
-        QComboBox {padding:0 12px; border:1px solid transparent; border-radius:6px;
-                   background:rgba(46,50,56,13);}
-        QComboBox:hover {background:rgba(46,50,56,22);}
-        QComboBox:focus {border-color:#0064fa;}
+        QComboBox {padding:0 12px; border:1px solid #d1d1d1; border-radius:5px; background:white;}
+        QComboBox:hover {background:#f5f5f5;}
+        QComboBox:focus {border-color:#0f6cbd;}
         QComboBox QAbstractItemView {background:white; border:1px solid #dce1e7;
-                    outline:0; selection-background-color:#eaf3ff; selection-color:#005be8;}
+                    outline:0; selection-background-color:#eaf3ff; selection-color:#115ea3;}
         QComboBox QAbstractItemView::item {min-height:30px; padding:2px 8px;}
     """)
     return menu
@@ -128,13 +127,12 @@ class Preferences(QObject):
         self.delay = QTimer(self, singleShot=True, interval=550)
         self.delay.timeout.connect(self.flush)
         self.pages = [self.ai_page(), self.search_page(), self.cache_page(), self.general_page()]
-        for name in ("REDUCE_MOTION", "LIQUID_GLASS"):
-            QApplication.instance().setProperty(name.lower(), self.fields[name].isChecked())
+        QApplication.instance().setProperty("reduce_motion", self.fields["REDUCE_MOTION"].isChecked())
 
     def change(self, key, value):
         self.values[key] = value
         self.pending[key] = value
-        if key in {"REDUCE_MOTION", "LIQUID_GLASS"}:
+        if key == "REDUCE_MOTION":
             QApplication.instance().setProperty(key.lower(), value == "true")
         self.changed.emit(key, value)
         self.delay.start()
@@ -397,12 +395,6 @@ class Preferences(QObject):
         buttons.addWidget(self.changelog)
         buttons.addWidget(self.update_check)
         self.update_status = row(form, f"软件更新  ·  v{__version__}", actions, "每 10 分钟自动检查一次")
-        row(
-            form,
-            "Liquid Glass",
-            self.toggle("LIQUID_GLASS"),
-            "为按钮、分段选择器和开关添加玻璃高光。",
-        )
         row(form, "减少动态效果", self.toggle("REDUCE_MOTION"))
         enabled = self.toggle("BACKGROUND_ENABLED")
         row(form, "启用背景图", enabled)
@@ -416,7 +408,7 @@ class Preferences(QObject):
         self.pick_image.clicked.connect(self.browse_image)
         buttons.addWidget(self.reset_image)
         buttons.addWidget(self.pick_image)
-        self.image_name = row(options, "背景图片", actions, "内置背景 · 光学玻璃")
+        self.image_name = row(options, "背景图片", actions, "内置背景")
         form.addWidget(self.image_options)
         self.image_options.setVisible(enabled.isChecked())
         enabled.toggled.connect(self.image_options.setVisible)
@@ -427,7 +419,7 @@ class Preferences(QObject):
 
     def show_filename(self, path, failed=False):
         self.reset_image.setEnabled(bool(path))
-        name = Path(path).name if path else "内置背景 · 光学玻璃"
+        name = Path(path).name if path else "内置背景"
         if failed:
             name = "读取失败，已显示纯白背景。请重新选择图片。"
         self.image_name.setStyleSheet(f"font-size:13px; color:{RED if failed else SOFT}")

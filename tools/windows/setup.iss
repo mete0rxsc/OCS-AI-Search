@@ -41,7 +41,7 @@ Name: "{userdesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
-Filename: "{app}\{#AppExe}"; Flags: nowait; Check: IsUpdate
+Filename: "{app}\{#AppExe}"; Parameters: "--updated-to={#Version}"; Flags: nowait; Check: IsUpdate
 
 [Code]
 function OpenProcess(Access: LongWord; Inherit: Boolean; PID: LongWord): LongWord;

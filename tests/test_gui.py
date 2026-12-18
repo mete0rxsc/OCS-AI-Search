@@ -28,11 +28,10 @@ def qt():
     return app
 
 
-def test_background_and_glass_settings_persist_with_white_fallback(qt, tmp_path, monkeypatch):
+def test_background_settings_persist_with_white_fallback(qt, tmp_path, monkeypatch):
     path = tmp_path / ".env"
     window = Console(path, autostart=False)
-    assert window.wall.isNull() and qt.property("liquid_glass")
-    window.prefs.fields["LIQUID_GLASS"].click()
+    assert window.wall.isNull() and "LIQUID_GLASS" not in window.prefs.fields
     window.prefs.fields["BACKGROUND_ENABLED"].click()
     assert not window.wall.isNull()
     picture = tmp_path / "自定义 #1.png"
@@ -44,7 +43,7 @@ def test_background_and_glass_settings_persist_with_white_fallback(qt, tmp_path,
     assert window.wall.width() == 40
     window.close()
     other = Console(path, autostart=False)
-    assert other.wall.width() == 40 and not qt.property("liquid_glass")
+    assert other.wall.width() == 40
     other.prefs.fields["BACKGROUND_ENABLED"].click()
     assert other.wall.isNull() and other.prefs.flush().background_path == str(picture)
     picture.unlink()
@@ -270,7 +269,7 @@ def test_cache_preview_navigation_and_details(qt, tmp_path, monkeypatch):
     assert question.toPlainText().splitlines()[0] == title
     assert "缺少选项" in question.toPlainText()
     editor.setPlainText("B")
-    from app.gui.glass import Button
+    from app.gui.theme import Button
 
     next(b for b in preview.findChildren(Button) if b.text() == "保存答案").click()
     assert preview.page.records[0].answer == "B"

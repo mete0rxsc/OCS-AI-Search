@@ -15,7 +15,7 @@ from PyQt6.QtWidgets import (
     QTreeWidgetItem,
 )
 
-from app.gui.glass import BLUE, RED, SOFT, Button, box, label
+from app.gui.theme import BLUE, RED, SOFT, Button, box, label
 from app.services.cache import PAGE_SIZE, CachePage, edit_answer, preview_page, selection
 
 

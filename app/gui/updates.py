@@ -6,16 +6,16 @@ from pathlib import Path
 
 import httpx
 from PyQt6.QtCore import QObject, QProcess, QThread, QTimer, pyqtSignal
-from PyQt6.QtWidgets import QApplication, QDialog, QPlainTextEdit, QProgressDialog
+from PyQt6.QtWidgets import QApplication
 
 from app import __version__
 from app.core.config import DATA_ROOT, PROJECT_ROOT
-from app.gui.glass import Button, box, label
+from app.gui.update_dialog import UpdateDialog
 from app.services.updates import download, latest, version
 
 
 class UpdateTask(QThread):
-    progress = pyqtSignal(int)
+    progress = pyqtSignal(str, int, float)
 
     def __init__(self, release=None):
         super().__init__()
@@ -44,62 +44,84 @@ class UpdateTask(QThread):
             self.error = f"更新失败 · {exc}"
 
 
+def release_notes():
+    entries = {}
+    for folder in (PROJECT_ROOT / "docs/releases", DATA_ROOT / "updates"):
+        for path in folder.glob("v*.md"):
+            number = path.stem[1:]
+            try:
+                if version(number) <= version(__version__):
+                    notes = path.read_text(encoding="utf-8").strip()[:32000]
+                    if notes:
+                        entries[number] = notes
+            except (OSError, ValueError):
+                continue
+    return entries
+
+
 class Updater(QObject):
     def __init__(self, window):
         super().__init__(window)
         self.window = window
         self.prefs = window.prefs
         self.task = None
+        self.dialog = None
+        self.manual = False
+        self.just_updated = f"--updated-to={__version__}" in sys.argv[1:]
         self.prefs.update_check.clicked.connect(lambda: self.check(True))
         self.prefs.changelog.clicked.connect(self.history)
         self.timer = QTimer(self, interval=600_000)
         self.timer.timeout.connect(self.check)
         self.timer.start()
-        QTimer.singleShot(2000, self.check)
+        self.startup = QTimer(self, singleShot=True)
+        self.startup.timeout.connect(self.on_startup)
+        self.startup.start(1200)
+
+    def on_startup(self):
+        if self.window.closing:
+            return
+        # A port-change confirmation takes priority. Retry when it is dismissed.
+        if QApplication.activeModalWidget() or self.window.port_notice:
+            self.startup.start(1000)
+            return
+        if self.just_updated:
+            self.just_updated = False
+            notes = release_notes().get(__version__, f"已安装 OCS AI Search v{__version__}。")
+            self.show_dialog("更新成功", notes, success=True)
+        else:
+            self.check()
 
     def history(self):
-        files = (PROJECT_ROOT / "docs/releases").glob("v*.md")
-        notes = [
-            f"{p.stem}\n\n{p.read_text(encoding='utf-8').strip()}"
-            for p in sorted(files, key=lambda p: version(p.stem[1:]), reverse=True)
-        ]
-        self.dialog("更新日志", "\n\n".join(notes) or f"v{__version__}")
+        entries = release_notes()
+        notes = [f"# v{n}\n\n{entries[n]}" for n in sorted(entries, key=version, reverse=True)]
+        self.show_dialog("更新日志", "\n\n---\n\n".join(notes) or f"v{__version__}")
 
-    def dialog(self, title, notes, release=None):
-        dialog = QDialog(self.window)
-        dialog.setWindowTitle(title)
-        dialog.resize(580, 390)
-        layout = box(dialog, 14, 22, vertical=True)
-        layout.addWidget(label(title, 20, bold=True))
-        body = QPlainTextEdit(notes)
-        body.setReadOnly(True)
-        layout.addWidget(body, 1)
-        actions = box(gap=8)
-        if release:
-            skip = Button("不再提示此版本")
-            skip.clicked.connect(lambda: dialog.done(2))
-            actions.addWidget(skip)
-        actions.addStretch()
-        later = Button("稍后再说" if release else "关闭")
-        later.clicked.connect(dialog.reject)
-        actions.addWidget(later)
-        if release:
-            now = Button("立即更新", primary=True)
-            now.clicked.connect(dialog.accept)
-            actions.addWidget(now)
-        layout.addLayout(actions)
-        result = dialog.exec()
+    def show_dialog(self, title, notes, release=None, *, success=False):
+        self.window.restore_window()
+        self.dialog = UpdateDialog(self.window, title, notes, release, success=success)
+        self.dialog.finished.connect(self.dismissed)
+        self.dialog.download_requested.connect(self.begin_download)
+        self.dialog.open()
+
+    def dismissed(self, result):
+        dialog, self.dialog = self.dialog, None
         dialog.deleteLater()
-        if not release or self.window.closing:
+        if not dialog.release or self.window.closing:
             return
-        if result == 2:
-            self.prefs.change("SKIPPED_UPDATE", release.number)
+        number = dialog.release.number
+        self.timer.start()
+        if self.task:
+            self.task.requestInterruption()
+            self.status("正在取消下载…")
+        elif result == UpdateDialog.SKIP:
+            self.prefs.change("SKIPPED_UPDATE", number)
             if self.prefs.flush():
-                self.status(f"已忽略 v{release.number}，可手动检查")
-        elif result == 1:
-            self.start(UpdateTask(release))
-        else:
-            self.timer.start()
+                self.status(f"已忽略 v{number}，可手动检查")
+        elif result == UpdateDialog.DialogCode.Rejected:
+            if self.prefs.values.get("SKIPPED_UPDATE") == number:
+                self.prefs.change("SKIPPED_UPDATE", "")
+                self.prefs.flush()
+            self.status("下次启动或定时检查时再次提醒")
 
     def status(self, text):
         self.prefs.update_status.setText(text)
@@ -107,43 +129,46 @@ class Updater(QObject):
     def check(self, manual=False):
         if self.task or self.window.closing or QApplication.activeModalWidget():
             return
+        if not self.just_updated:
+            self.startup.stop()
         self.manual = manual
         self.start(UpdateTask())
+
+    def begin_download(self):
+        if self.task:
+            return
+        self.dialog.downloading()
+        self.start(UpdateTask(self.dialog.release))
 
     def start(self, task):
         self.task = task
         self.prefs.update_check.setEnabled(False)
         self.status("正在下载安装包…" if task.release else "正在检查更新…")
-        if task.release:
-            self.progress = QProgressDialog("正在下载并校验安装包…", "取消", 0, 100, self.window)
-            self.progress.setWindowTitle("更新 OCS AI Search")
-            self.progress.setAutoClose(False)
-            self.progress.setAutoReset(False)
-            self.progress.canceled.connect(task.requestInterruption)
-            task.progress.connect(self.progress.setValue)
-            self.progress.show()
-        task.progress.connect(lambda n: self.status(f"正在下载 · {n}%"))
+        task.progress.connect(self.progress)
         task.finished.connect(self.finished)
         task.start()
+
+    def progress(self, route, count, speed):
+        if self.dialog and self.dialog.release:
+            self.dialog.report(route, count, speed)
+            self.status(f"{route} · {count * 100 // self.dialog.release.size}%")
 
     def finished(self):
         task, self.task = self.task, None
         self.prefs.update_check.setEnabled(True)
-        if task.release:
-            self.progress.hide()
-            self.progress.deleteLater()
-            if self.progress.wasCanceled() or (not task.error and not task.result):
-                self.status("已取消更新")
-                return
         if self.window.closing:
+            return
+        if task.release and (not self.dialog or self.dialog.release is not task.release):
+            self.status("已取消更新")
             return
         if task.error:
             self.status(task.error)
             if task.release:
-                self.dialog("更新失败", task.error)
+                self.dialog.failed(task.error)
             return
         if task.release:
-            self.install(task.result)
+            if task.result:
+                self.install(task.result, task.release)
             return
         release = task.result
         if not release:
@@ -152,13 +177,14 @@ class Updater(QObject):
         self.status(f"发现新版本 v{release.number}")
         if not self.manual and self.prefs.values.get("SKIPPED_UPDATE") == release.number:
             return
-        if not QApplication.activeModalWidget():
-            self.window.restore_window()
-            self.dialog(f"发现新版本 v{release.number}", release.notes, release)
+        if QApplication.activeModalWidget() or self.window.port_notice:
+            self.startup.start(1000)
+            return
+        self.show_dialog("发现新版本", release.notes, release)
 
-    def install(self, path):
+    def install(self, path, release):
         if self.window.port_notice or not self.prefs.flush():
-            self.status("请先完成端口确认并保存设置，再检查更新")
+            self.dialog.failed("请先完成端口确认并保存设置，再检查更新")
             return
         args = ["/NORESTART", "/SP-"]
         if getattr(sys, "frozen", False):
@@ -170,13 +196,20 @@ class Updater(QObject):
                     f"/DIR={Path(sys.executable).parent}",
                 ]
             )
+            try:
+                (path.parent / f"v{release.number}.md").write_text(release.notes, encoding="utf-8")
+            except OSError as exc:
+                self.dialog.failed(f"无法保存更新日志 · {exc}")
+                return
         started, _ = QProcess.startDetached(str(path), args, str(path.parent))
         if not started:
-            self.dialog("启动安装程序失败", str(path))
+            self.dialog.failed("启动安装程序失败，请重试")
             return
+        self.dialog.accept()
         self.window.close()
 
     def stop(self):
+        self.startup.stop()
         self.timer.stop()
         if self.task:
             self.task.requestInterruption()

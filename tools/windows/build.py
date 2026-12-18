@@ -95,7 +95,7 @@ def bundle_python() -> None:
 def make_icon() -> None:
     """Package the application's scan-search SVG as a multi-resolution Windows icon."""
     svg = (ROOT / "app/gui/icons/scan-search.svg").read_bytes()
-    renderer = QSvgRenderer(svg.replace(b"currentColor", b"#0064fa"))
+    renderer = QSvgRenderer(svg.replace(b"currentColor", b"#0f6cbd"))
     sizes = (16, 20, 24, 32, 40, 48, 64, 128, 256)
     directory = bytearray(struct.pack("<HHH", 0, 1, len(sizes)))
     data = bytearray()

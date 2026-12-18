@@ -127,7 +127,6 @@ class Settings:
     deepseek_api_key: str = field(default="", repr=False)
     deepseek_balance_threshold: float = 0.10
     reduce_motion: bool = False
-    liquid_glass: bool = True
     background_enabled: bool = False
     background_path: str = ""
 
@@ -233,7 +232,6 @@ class Settings:
                 "DEEPSEEK_BALANCE_THRESHOLD", get("DEEPSEEK_BALANCE_THRESHOLD")
             ),
             reduce_motion=_boolean("REDUCE_MOTION", get("REDUCE_MOTION")),
-            liquid_glass=_boolean("LIQUID_GLASS", get("LIQUID_GLASS")),
             background_enabled=_boolean("BACKGROUND_ENABLED", get("BACKGROUND_ENABLED")),
             background_path=get("BACKGROUND_PATH"),
         )

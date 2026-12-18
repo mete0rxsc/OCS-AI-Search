@@ -19,7 +19,7 @@ from PyQt6.QtWidgets import (
 )
 
 from app.core.trace import Entry
-from app.gui.glass import (
+from app.gui.theme import (
     AMBER,
     BLUE,
     GREEN,
@@ -29,10 +29,8 @@ from app.gui.glass import (
     Button,
     animate,
     box,
-    gradient,
     icon,
     label,
-    lens,
     motion,
 )
 
@@ -46,7 +44,7 @@ class Segments(QWidget):
         super().__init__()
         self.index = selected
         self.position = float(selected)
-        self.slide = motion(self, 240, self.frame)
+        self.slide = motion(self, 165, self.frame)
         self.setFixedHeight(34)
         self.items = []
         layout = box(self, 0, 3)
@@ -57,10 +55,10 @@ class Segments(QWidget):
             button.setCheckable(True)
             button.clicked.connect(lambda _, idx=i: self.select(idx))
             button.setStyleSheet("""
-                QPushButton {background:transparent; border:none; color:#4e535b; font-size:13px;}
-                QPushButton:checked {color:#005ce0;font-weight:600;}
-                QPushButton:hover {color:#0064fa;}
-                QPushButton:focus:!checked {border-radius:5px; border:1px solid #0064fa;}
+                QPushButton {background:transparent; padding:0; border:none; color:#4e535b; font-size:13px;}
+                QPushButton:checked {color:#115ea3;font-weight:600;}
+                QPushButton:hover {color:#0f6cbd;}
+                QPushButton:focus:!checked {border-radius:5px; border:1px solid #0f6cbd;}
             """)
             self.items.append(button)
             button.setChecked(i == selected)
@@ -81,13 +79,14 @@ class Segments(QWidget):
     def paintEvent(self, event):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.setBrush(QColor(46, 50, 56, 15))
+        p.setBrush(QColor("#f0f0f0"))
         p.setPen(Qt.PenStyle.NoPen)
         p.drawRoundedRect(QRectF(self.rect()), 7, 7)
         width = (self.width() - 6) / len(self.items)
-        extra = 14 * abs(self.position - round(self.position))
-        rect = QRectF(3 + width * self.position - extra, 3, width + 2 * extra, 28)
-        lens(p, rect, 5, gradient(rect, "#f7fcff", "#ffffff"), 2)
+        rect = QRectF(3 + width * self.position, 3, width, 28)
+        p.setBrush(QColor("white"))
+        p.setPen(QColor("#dedede"))
+        p.drawRoundedRect(rect, 4, 4)
         p.end()
 
 
@@ -225,8 +224,8 @@ class Logs(QWidget):
             QTreeWidget::item:hover {background:rgba(56,107,174,13);}
             QTreeWidget::item:selected {background:rgba(15,105,232,19);color:#114778;}
             QHeaderView {background:transparent;}
-            QHeaderView::section {background:transparent;color:#646a73; border:none;
-                border-bottom:2px solid rgba(28,31,35,21);font-size:13px;font-weight:600;padding:10px 2px;}
+            QHeaderView::section {background:#f5f6f8;color:#424242; border:none;
+                border-bottom:1px solid #e0e0e0;font-size:13px;font-weight:600;padding:10px 2px;}
             QTreeWidget::branch {image:none;}
         """)
         tree.itemClicked.connect(self.expand)
@@ -353,7 +352,7 @@ class Logs(QWidget):
             row.setText(i, text)
             row.setToolTip(i, text)
         row.setData(5, Qt.ItemDataRole.UserRole, entry.state)
-        row.setForeground(3, QColor({"GET": "#00795c", "POST": "#005ce0"}.get(entry.method, SOFT)))
+        row.setForeground(3, QColor({"GET": "#00795c", "POST": "#115ea3"}.get(entry.method, SOFT)))
         row.setForeground(1, QColor(SOFT))
         row.setForeground(6, QColor(SOFT))
         row.setHidden(not self.matches(entry))

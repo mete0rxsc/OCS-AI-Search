@@ -15,7 +15,7 @@ from PyQt6.QtWidgets import (
 )
 
 from app.core.config import ENV_FILE, Settings
-from app.gui.glass import (
+from app.gui.theme import (
     BLUE,
     GREEN,
     INK,
@@ -61,7 +61,7 @@ class Navigation(QWidget):
         super().__init__()
         self.buttons = []
         self.position = 16.0
-        self.slide = motion(self, 260, self.frame, curve=QEasingCurve.Type.OutCubic)
+        self.slide = motion(self, 175, self.frame, curve=QEasingCurve.Type.OutCubic)
         layout = box(self, 4, vertical=True)
         layout.setContentsMargins(12, 16, 12, 16)
         for index, (name, _) in enumerate(PAGES):
@@ -86,7 +86,7 @@ class Navigation(QWidget):
 
     def compact(self, compact):
         self.setFixedWidth(66 if compact else 186)
-        align = "text-align:center;" if compact else "text-align:left; padding-left:14px;"
+        align = "text-align:center; padding:0;" if compact else "text-align:left; padding:0 14px;"
         for button, (name, _) in zip(self.buttons, PAGES):
             button.setText("" if compact else "   " + name)
             button.setToolTip(name if compact else "")
@@ -96,9 +96,9 @@ class Navigation(QWidget):
                 + """
                     background:transparent; border:1px solid transparent;
                     border-radius:6px; font-size:14px; color:#3e4249;}
-                QPushButton:checked {color:#005be8; font-weight:600;}
+                QPushButton:checked {color:#115ea3; font-weight:600;}
                 QPushButton:hover:!checked {background:rgba(46,50,56,13);}
-                QPushButton:focus:!checked {border-color:#0064fa;}
+                QPushButton:focus:!checked {border-color:#0f6cbd;}
             """
             )
 
@@ -123,8 +123,11 @@ class Navigation(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(0, 100, 250, 22))
+        p.fillRect(self.rect(), QColor(248, 249, 251, 215))
+        p.setBrush(QColor("#e7f0fa"))
         p.drawRoundedRect(QRectF(12, self.position, self.width() - 24, 40), 6, 6)
+        p.setBrush(QColor(BLUE))
+        p.drawRoundedRect(QRectF(12, self.position + 10, 3, 20), 1.5, 1.5)
         p.end()
 
 
@@ -152,7 +155,7 @@ class Console(QWidget):
         self.fade.setOpacity(1.0)
         self.fade.setEnabled(False)
         self.content.setGraphicsEffect(self.fade)
-        self.arrive = motion(self, 275, self.fade.setOpacity, curve=QEasingCurve.Type.OutExpo)
+        self.arrive = motion(self, 185, self.fade.setOpacity, curve=QEasingCurve.Type.OutExpo)
         self.arrive.finished.connect(lambda: self.fade.setEnabled(False))
         body = box(self, 0, vertical=True)
         header = box(gap=12)
@@ -253,8 +256,6 @@ class Console(QWidget):
 
     def editing(self, key, value):
         self.saved_timer.stop()
-        if key == "LIQUID_GLASS":
-            self.update()
         if key in {"BACKGROUND_PATH", "BACKGROUND_ENABLED"}:
             self.set_background()
         self.saving.setText("正在编辑…")
@@ -285,7 +286,6 @@ class Console(QWidget):
         if self.worker:
             initial = self.worker.active
             if changed_keys - {
-                "LIQUID_GLASS",
                 "REDUCE_MOTION",
                 "BACKGROUND_PATH",
                 "BACKGROUND_ENABLED",

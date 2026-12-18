@@ -6,9 +6,9 @@
 
 ## Windows 安装版
 
-启动时及每 10 分钟检查 GitHub 正式版。在「通用设置」可手动检查更新和查看更新日志。弹窗可选「立即更新」「稍后再说」「不再提示此版本」。检查超时后通过 gh-proxy.com 重试。安装包优先经该代理下载，失败时直连 GitHub。通过 GitHub 的 SHA-256 校验后自动覆盖安装并重启。v1.0.3 及更早版本需先手动安装一次。
+启动时及每 10 分钟检查 GitHub 正式版。在「通用设置」可手动检查更新和查看更新日志。弹窗可选「立即更新」「稍后再说」「不再提示此版本」。检查超时后通过 gh-proxy.com 重试。安装包依次尝试 v4.gh-proxy.org、gh-proxy.org、v6.gh-proxy.org 和 GitHub 直连。下载时可查看线路、速度和更新日志。通过 GitHub 的 SHA-256 校验后自动覆盖安装并重启。v1.0.3 及更早版本需先手动安装一次。
 
-1. 在 Windows 10 x64 或 Windows 11 x64 上运行 `OCS-AI-Search-1.0.5-windows-x64-Setup.exe`。安装向导会为当前用户安装桌面程序、独立 Python 运行时、PyQt6 和两份使用说明。升级时先退出旧版，再选择原安装目录。
+1. 在 Windows 10 x64 或 Windows 11 x64 上运行 `OCS-AI-Search-1.0.6-windows-x64-Setup.exe`。安装向导会为当前用户安装桌面程序、独立 Python 运行时、PyQt6 和两份使用说明。升级时先退出旧版，再选择原安装目录。
 2. 从开始菜单打开 **OCS AI Search**。在「AI 答题」填写接口地址、API Key 和模型名。设置自动保存。图片题需要支持视觉输入的模型。
 3. 等待「服务运行中」，点击「复制OCS题库配置」，将完整数组导入 OCS。在用户脚本管理器中允许本机地址。题库缓存和网页搜索可按需开启。
 4. 使用 PowerShell 检查本机服务。若界面显示其他端口，请替换命令中的 `8000`。
@@ -70,7 +70,7 @@ python -m app.gui
 - **请求日志** 可按状态筛选、搜索正文、暂停刷新、清空和复制。点击一行可并排查看请求与响应。相同请求组串联本地接口、缓存、搜索和 AI 调用。HTTP 200 且 OCS 返回非零 `code` 时显示「业务失败」。
 - **题库缓存** 默认关闭。启用 `CACHE_ENABLED` 后，SQLite 在 `questions.sqlite3` 中保存题目指纹、题干、成功答案和访问时间。命中时直接返回，跳过搜索和模型调用。`CACHE_LIMIT` 默认 3000 条，超出后先删除最久未用的记录。关闭缓存会保留已有数据。点击「预览题库」按最近访问时间倒序查看，每页 10 条。点击记录查看完整题干和答案。旧记录先显示短指纹，再次命中后补齐题干。
 - **网页搜索** 默认关闭。启用 `SEARCH_ENABLED` 后，服务把题干发给选中的提供商，将摘要交给 AI 参考。`SEARCH_COUNT` 默认 6 条，可设为 1 至 50，实际条数取决于提供商。检索失败或超时后继续 AI 答题。
-- **通用设置** 默认纯白，`LIQUID_GLASS` 控制按钮、开关和分段选择器的玻璃高光，`REDUCE_MOTION` 可减少动画。打开 `BACKGROUND_ENABLED` 后可选择本地图片，`BACKGROUND_PATH` 为空时使用内置的抽象背景。图片失效时回退到纯白。
+- **通用设置** 采用 Fluent 2 与 Semi 风格，默认白色背景，`REDUCE_MOTION` 可减少动画。打开 `BACKGROUND_ENABLED` 后可选择本地图片，`BACKGROUND_PATH` 为空时使用内置的抽象背景。图片失效时回退到纯白。
 
 ### 搜索来源和余额
 
@@ -182,7 +182,7 @@ build/pack-env/Scripts/python.exe -m pip install -r tools/windows/requirements.t
 build/pack-env/Scripts/python.exe -m tools.windows.build
 ```
 
-安装程序和 `.exe.sha256` 校验文件位于 `dist/`。可用 `Get-FileHash -Algorithm SHA256 .\dist\OCS-AI-Search-1.0.5-windows-x64-Setup.exe` 核对文件。当前使用 PyPI 版 PyQt6，按 GPLv3 分发时需提供相应源码和许可。安装目录的 `licenses/` 包含第三方许可文本。
+安装程序和 `.exe.sha256` 校验文件位于 `dist/`。可用 `Get-FileHash -Algorithm SHA256 .\dist\OCS-AI-Search-1.0.6-windows-x64-Setup.exe` 核对文件。当前使用 PyPI 版 PyQt6，按 GPLv3 分发时需提供相应源码和许可。安装目录的 `licenses/` 包含第三方许可文本。
 
 ## 安全
 

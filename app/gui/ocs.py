@@ -6,7 +6,7 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QApplication, QDialog
 
 from app.core.config import PROJECT_ROOT, Settings
-from app.gui.glass import RED, SOFT, Button, box, label
+from app.gui.theme import RED, SOFT, Button, box, label
 
 
 def endpoint(settings: Settings) -> str:
