@@ -1,0 +1,32 @@
+桌面端双击「启动桌面端.cmd」，或执行 python -m app.gui
+命令行模式执行 python -m app，两种方式选择一种即可。
+首次使用先执行 python -m pip install -r requirements.txt
+在「AI 答题」填写接口地址、API Key 和模型名。题库缓存和网页搜索可分别开启。
+
+桌面端点击「复制OCS题库配置」，在 OCS 粘贴完整数组。端口自动切换后需重新导入弹窗复制的新配置。
+下方完整数组适用于默认地址和 8000 端口。
+
+[
+  {
+    "name": "本地 AI 答题",
+    "homepage": "http://127.0.0.1:8000/health",
+    "url": "http://127.0.0.1:8000/query",
+    "method": "post",
+    "type": "GM_xmlhttpRequest",
+    "contentType": "json",
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "data": {
+      "title": "${title}",
+      "options": "${options}",
+      "type": "${type}",
+      "images": {
+        "handler": "return (env) => env.images"
+      },
+      "suggestion_title": "${suggestion_title}",
+      "suggestion_options": "${suggestion_options}"
+    },
+    "handler": "return (res) => res.code === 0 ? [undefined, res.data.answer] : [res.message, undefined]"
+  }
+]
