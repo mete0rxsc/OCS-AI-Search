@@ -4,7 +4,7 @@ from pathlib import Path
 
 from PyQt6.QtCore import QLockFile, QObject
 from PyQt6.QtNetwork import QLocalServer, QLocalSocket
-from PyQt6.QtWidgets import QMessageBox
+from PyQt6.QtWidgets import QApplication, QMessageBox
 
 
 class DesktopInstance(QObject):
@@ -18,6 +18,8 @@ class DesktopInstance(QObject):
         self.lock.setStaleLockTime(0)
         self.prefix = "ocs-desktop-" + sha256(str(directory).encode()).hexdigest()[:16]
         self.server = QLocalServer()
+        self.window = None
+        self.server.newConnection.connect(self.receive)
         self.server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
 
     def acquire(self):
@@ -54,7 +56,6 @@ class DesktopInstance(QObject):
 
     def attach(self, window):
         self.window = window
-        self.server.newConnection.connect(self.receive)
         self.receive()
 
     def receive(self):
@@ -73,6 +74,16 @@ class DesktopInstance(QObject):
             return
         command = bytes(client.read(4))
         client.disconnectFromServer()
+        if self.window is None:
+            # Setup runs before the main window and still owns the single-instance lock.
+            dialog = QApplication.activeModalWidget()
+            if dialog and command == b"quit":
+                dialog.close()
+            elif dialog and command == b"show":
+                dialog.showNormal()
+                dialog.raise_()
+                dialog.activateWindow()
+            return
         if self.window.closing:
             return
         if command == b"show":

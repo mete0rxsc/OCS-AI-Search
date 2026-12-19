@@ -15,7 +15,7 @@
 ## 从安装到接通 OCS
 
 1. **安装桌面端。** 在 Windows 10（1809 及以上）或 Windows 11 x64 上，从 [Releases](https://github.com/mete0rxsc/OCS-AI-Search/releases/latest) 下载以 `windows-x64-Setup.exe` 结尾的安装包。也可以完整解压 `windows-x64.zip` 后运行 `OCS-AI-Search.exe`。两种发行包都自带 Python 和 PyQt6。
-2. **填写模型信息。** 打开「AI 答题」，填写接口地址、API Key 和模型名称。地址填到服务商要求的版本前缀，例如 `https://api.openai.com/v1`，程序会自动追加 `/chat/completions`。模型名称填写服务商提供的模型 ID。设置自动保存到 `.env`。
+2. **完成首次设置。** 填写接口地址、API Key 和模型 ID。地址包含服务商要求的版本前缀，例如 `https://api.openai.com/v1`，程序会自动追加 `/chat/completions`。依次选择是否开启联网搜索和本地题库缓存，点击「保存配置」写入 `.env`，看到烟花后点击「完成」启动服务。已有配置的用户会直接进入主界面，可在「AI 答题」等页面修改设置。
 3. **导入题库。** 等待顶部显示「服务运行中」，点击左上角「复制OCS题库配置」。在 OCS 中添加题库，粘贴剪贴板里的完整数组，并在用户脚本管理器中允许连接 `127.0.0.1`。
 4. **验证一次请求。** 让 OCS 查询一道练习题，打开「请求日志」，展开同一组的「本地接口」和「AI 答题」。看到 `code: 0` 和 `data.answer` 即表示本地服务已返回答案。
 

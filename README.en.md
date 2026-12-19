@@ -15,7 +15,7 @@
 ## Connect OCS on Windows
 
 1. **Install the desktop app.** On Windows 10 version 1809 or later or Windows 11 (x64), download the file ending in `windows-x64-Setup.exe` from [Releases](https://github.com/mete0rxsc/OCS-AI-Search/releases/latest). Alternatively, extract the entire `windows-x64.zip` archive and run `OCS-AI-Search.exe`. Both packages include Python and PyQt6.
-2. **Configure the model.** Open **AI 答题** and enter the API base URL, key and model ID. Include any version prefix, for example `https://api.openai.com/v1`. The app appends `/chat/completions` and saves your settings to `.env` automatically.
+2. **Complete first-run setup.** Enter the API base URL, key and model ID. Include any version prefix, for example `https://api.openai.com/v1`. The app appends `/chat/completions`. Choose whether to enable web search and local caching. Click **保存配置** to save to `.env`, then **完成** on the fireworks page to start the service. Existing configurations open directly in the main window. You can edit the model settings under **AI 答题**.
 3. **Add the local question bank.** When the header shows **服务运行中**, click **复制OCS题库配置**. Paste the entire array into OCS and allow `127.0.0.1` in your userscript manager.
 4. **Check one question.** Use OCS to query a practice question. In **请求日志**, expand the local and model requests in the same group. A response with `code: 0` and `data.answer` means the service returned an answer.
 

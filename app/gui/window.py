@@ -2,10 +2,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PyQt6.QtCore import QEasingCurve, QRectF, QSize, Qt, QTimer
+from PyQt6.QtCore import QEasingCurve, QEvent, QRectF, QSize, Qt, QTimer
 from PyQt6.QtGui import QColor, QPainter, QPixmap
 from PyQt6.QtWidgets import (
     QApplication,
+    QFrame,
     QGraphicsOpacityEffect,
     QMenu,
     QPushButton,
@@ -123,8 +124,8 @@ class Navigation(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.setPen(Qt.PenStyle.NoPen)
-        p.fillRect(self.rect(), QColor(248, 249, 251, 215))
-        p.setBrush(QColor("#e7f0fa"))
+        p.fillRect(self.rect(), QColor(248, 250, 253, 216))
+        p.setBrush(QColor("#dcecff"))
         p.drawRoundedRect(QRectF(12, self.position, self.width() - 24, 40), 6, 6)
         p.setBrush(QColor(BLUE))
         p.drawRoundedRect(QRectF(12, self.position + 10, 3, 20), 1.5, 1.5)
@@ -158,7 +159,10 @@ class Console(QWidget):
         self.arrive = motion(self, 185, self.fade.setOpacity, curve=QEasingCurve.Type.OutExpo)
         self.arrive.finished.connect(lambda: self.fade.setEnabled(False))
         body = box(self, 0, vertical=True)
-        header = box(gap=12)
+        toolbar = QFrame()
+        toolbar.setObjectName("toolbar")
+        toolbar.setStyleSheet("QFrame#toolbar { background: rgba(255,255,255,240); }")
+        header = box(toolbar, gap=12)
         header.setContentsMargins(22, 12, 22, 12)
         header.addWidget(picture("scan-search", BLUE, 30))
         header.addWidget(label("OCS AI Search", 19, INK, True))
@@ -184,15 +188,22 @@ class Console(QWidget):
         self.run_button = Button("启动服务", "play", primary=True, side=36)
         self.run_button.clicked.connect(self.toggle)
         header.addWidget(self.run_button)
-        body.addLayout(header)
+        body.addWidget(toolbar)
         body.addWidget(divider())
         workspace = box(gap=0)
         self.nav = Navigation(self.switch)
         workspace.addWidget(self.nav)
         workspace.addWidget(divider(True))
-        main = box(gap=14, vertical=True)
-        main.setContentsMargins(28, 24, 28, 20)
-        workspace.addLayout(main, 1)
+        frame = box(margin=14)
+        workspace.addLayout(frame, 1)
+        panel = QFrame()
+        panel.setObjectName("workspace")
+        panel.setStyleSheet("""
+            QFrame#workspace { background:rgba(255,255,255,234);
+                border:1px solid rgba(40,70,105,32); border-radius:12px; }
+        """)
+        frame.addWidget(panel)
+        main = box(panel, gap=14, margin=18, vertical=True)
         body.addLayout(workspace, 1)
         self.warning = label("", 14, RED, True)
         self.warning.setStyleSheet(
@@ -208,6 +219,10 @@ class Console(QWidget):
         warning_row.addWidget(self.recharge)
         main.addLayout(warning_row)
         main.addWidget(self.content, 1)
+        self.scrim = QFrame(self)
+        self.scrim.setStyleSheet("background: rgba(13, 26, 45, 68);")
+        self.scrim.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.scrim.hide()
         self.saved_timer = QTimer(self, singleShot=True, interval=2000)
         self.saved_timer.timeout.connect(self.saving.hide)
         self.prefs.changed.connect(self.editing)
@@ -221,7 +236,17 @@ class Console(QWidget):
             if autostart:
                 QTimer.singleShot(0, self.toggle)
 
+    def event(self, event):
+        if event.type() == QEvent.Type.WindowBlocked:
+            self.scrim.setGeometry(self.rect())
+            self.scrim.raise_()
+            self.scrim.show()
+        elif event.type() == QEvent.Type.WindowUnblocked:
+            self.scrim.hide()
+        return super().event(event)
+
     def resizeEvent(self, event):
+        self.scrim.setGeometry(self.rect())
         compact = self.width() < 1024
         if compact != (self.nav.width() == 66):
             self.nav.compact(compact)
@@ -242,7 +267,7 @@ class Console(QWidget):
             scale = min(self.wall.width() / self.width(), self.wall.height() / self.height())
             source = QRectF(0, 0, self.width() * scale, self.height() * scale)
             source.moveCenter(QRectF(self.wall.rect()).center())
-            p.setOpacity(0.32)
+            p.setOpacity(0.38)
             p.drawPixmap(QRectF(self.rect()), self.wall, source)
         p.end()
 

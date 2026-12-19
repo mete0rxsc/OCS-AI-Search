@@ -4,7 +4,9 @@ import sys
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QApplication
 
+from app.core.config import ENV_FILE
 from app.gui.instance import DesktopInstance
+from app.gui.setup import initialize_settings
 from app.gui.updates import Updater
 from app.gui.window import Console
 
@@ -31,6 +33,9 @@ def main():
     app.setStyle("Fusion")
     instance = DesktopInstance()
     if not instance.acquire():
+        return
+    if not initialize_settings(ENV_FILE):
+        instance.release()
         return
     window = Console()
     instance.attach(window)

@@ -192,10 +192,10 @@ class Logs(QWidget):
         self.find.addAction(icon("search", SOFT), QLineEdit.ActionPosition.LeadingPosition)
         self.find.textChanged.connect(self.filter)
         top.addWidget(self.find, 1)
-        self.pause = Button("暂停", "pause", tip="暂停刷新", side=38)
+        self.pause = Button("暂停", "pause", tip="暂停刷新", side=34)
         self.pause.clicked.connect(self.toggle)
         top.addWidget(self.pause)
-        clear = Button("清空", "trash-2", tip="清空日志", side=38)
+        clear = Button("清空", "trash-2", tip="清空日志", side=34)
         clear.clicked.connect(self.clear)
         top.addWidget(clear)
         layout.addLayout(top)
@@ -220,12 +220,13 @@ class Logs(QWidget):
             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
         )
         tree.setStyleSheet("""
-            QTreeWidget {background:transparent; border:0; outline:0; font-size:13px;}
+            QTreeWidget {background:white; border:1px solid #e1e6ed; border-radius:8px;
+                outline:0; font-size:13px;}
             QTreeWidget::item {border:0; border-bottom:1px solid rgba(28,31,35,21);}
             QTreeWidget::item:hover {background:rgba(56,107,174,13);}
             QTreeWidget::item:selected {background:rgba(15,105,232,19);color:#114778;}
             QHeaderView {background:transparent;}
-            QHeaderView::section {background:#f5f6f8;color:#424242; border:none;
+            QHeaderView::section {background:#f3f6fa;color:#414d5e; border:none;
                 border-bottom:1px solid #e0e0e0;font-size:13px;font-weight:600;padding:10px 2px;}
             QTreeWidget::branch {image:none;}
         """)
