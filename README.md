@@ -185,10 +185,3 @@ build/pack-env/Scripts/python.exe -m tools.windows.build
 ```
 
 安装程序和 `.exe.sha256` 校验文件位于 `dist/`。可用 `Get-FileHash -Algorithm SHA256 .\dist\OCS-AI-Search-1.1.0-windows-x64-Setup.exe` 核对文件。当前使用 PyPI 版 PyQt6，按 GPLv3 分发时需提供相应源码和许可。安装目录的 `licenses/` 包含第三方许可文本。
-
-## 安全
-
-- `.env` 已加入 `.gitignore`，不要分享或提交真实 Key。
-- 服务默认只绑定 loopback；如需局域网访问，需先另行增加身份验证和访问控制。
-- 桌面端在内存里保留最近 300 条日志，题干、答案和模型响应可见。程序会隐藏密钥、图片字段和 Cookie，超长报文会截断或省略。分享截图或复制详情前请检查内容。
-- 设置文件中的密钥及缓存中的题干、答案以明文保存在本机。Git 忽略 `.env`、SQLite 数据库和日志预览文件。
