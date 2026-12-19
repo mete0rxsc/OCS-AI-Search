@@ -1,0 +1,17 @@
+0000000000000000000000000000000000000000 15b3cb15f989eedd40c09d052a85c04cf39776ed Mete0r <Mete0r_xsc@hotmail.com> 1797512734 +0800	commit (initial): chore(repo): 建立桌面端与检索功能开发前的源码基线
+15b3cb15f989eedd40c09d052a85c04cf39776ed 58502e8a4b93ea4c52d6f2759e4996e13476abb4 Mete0r <Mete0r_xsc@hotmail.com> 1797596304 +0800	commit: feat(desktop): 集成 Semi 风格控制台、题库缓存与网页搜索
+58502e8a4b93ea4c52d6f2759e4996e13476abb4 f474a46ae77266643398a99d833ca0b111b35402 Mete0r <Mete0r_xsc@hotmail.com> 1797597598 +0800	commit: feat(cache): 新增题库缓存分页预览与旧数据兼容
+f474a46ae77266643398a99d833ca0b111b35402 fe72bea7d0f38eb969788d3a78b8c52d3b10bd27 Mete0r <Mete0r_xsc@hotmail.com> 1797597809 +0800	commit: fix(gui): 修复日志状态列背景并增加 Exa 网络异常提示
+fe72bea7d0f38eb969788d3a78b8c52d3b10bd27 8a1e16bf3890c46575758d62bf81043bdd1bb2ca Mete0r <Mete0r_xsc@hotmail.com> 1797598326 +0800	commit: feat(desktop): 新增 OCS 配置复制与端口冲突自动切换
+8a1e16bf3890c46575758d62bf81043bdd1bb2ca 0e230a1143fe95becaa29310e36197eb1e3223f1 Mete0r <Mete0r_xsc@hotmail.com> 1797599621 +0800	commit: feat(search): 接入 DuckDuckGo 双模式、多来源检索与速率控制
+0e230a1143fe95becaa29310e36197eb1e3223f1 76537ece635dba0248b7a50e4a425c9df5fa209a Mete0r <Mete0r_xsc@hotmail.com> 1797600795 +0800	commit: fix(search): 每 60 秒刷新 DeepSeek 余额并复用核验结果
+76537ece635dba0248b7a50e4a425c9df5fa209a 68bf946494337bf6647b2411e3fec26beac1b971 Mete0r <Mete0r_xsc@hotmail.com> 1797601738 +0800	commit: build(windows): 打包 x64 中文安装程序并分离用户配置与题库
+68bf946494337bf6647b2411e3fec26beac1b971 d51bc8a5d1a5cd5110ef46b5dd8f7f3cd7fff7d4 Mete0r <Mete0r_xsc@hotmail.com> 1797602921 +0800	commit: build(windows): 随 1.0.1 安装程序提供独立 Python、PyQt6 和双语说明
+d51bc8a5d1a5cd5110ef46b5dd8f7f3cd7fff7d4 6d1883016670507298524720f20822bf43085ce7 Mete0r <Mete0r_xsc@hotmail.com> 1797603892 +0800	commit: feat(desktop): 支持托盘驻留、按选项内容匹配与编辑缓存答案及 DeepSeek 费用提醒
+6d1883016670507298524720f20822bf43085ce7 0000000000000000000000000000000000000000 Mete0r <Mete0r_xsc@hotmail.com> 1797604247 +0800	Branch: renamed refs/heads/main to refs/heads/master
+0000000000000000000000000000000000000000 6d1883016670507298524720f20822bf43085ce7 Mete0r <Mete0r_xsc@hotmail.com> 1797604247 +0800	Branch: renamed refs/heads/main to refs/heads/master
+6d1883016670507298524720f20822bf43085ce7 f90ca726cb94b6bbaba146138b4ad437a4a1d74e Mete0r <Mete0r_xsc@hotmail.com> 1797604985 +0800	commit: fix(desktop): 关闭主窗口时停止网关并释放监听端口
+f90ca726cb94b6bbaba146138b4ad437a4a1d74e d9913d351b9c95e9a82fbe0e4b91efe950a40db4 Mete0r <Mete0r_xsc@hotmail.com> 1797613661 +0800	commit: chore(desktop): align local test workspace with v1.0.8 and retire glass controls
+d9913d351b9c95e9a82fbe0e4b91efe950a40db4 531436ba42f28696858340f2965df125b04b8ce6 Mete0r <Mete0r_xsc@hotmail.com> 1797650045 +0800	commit: docs: add LICENSE file
+531436ba42f28696858340f2965df125b04b8ce6 0000000000000000000000000000000000000000 Mete0r <Mete0r_xsc@hotmail.com> 1797650078 +0800	Branch: renamed refs/heads/master to refs/heads/main
+0000000000000000000000000000000000000000 531436ba42f28696858340f2965df125b04b8ce6 Mete0r <Mete0r_xsc@hotmail.com> 1797650078 +0800	Branch: renamed refs/heads/master to refs/heads/main

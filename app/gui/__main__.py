@@ -3,6 +3,7 @@ import sys
 
 from PyQt6.QtWidgets import QApplication
 
+from app.gui.instance import DesktopInstance
 from app.gui.updates import Updater
 from app.gui.window import Console
 
@@ -27,7 +28,11 @@ def main():
     initialize_platform()
     app = QApplication(sys.argv)
     app.setStyle("Fusion")
+    instance = DesktopInstance()
+    if not instance.acquire():
+        return
     window = Console()
+    instance.attach(window)
     window.enable_tray()
     updater = Updater(window)
     window.show()
@@ -41,6 +46,7 @@ def main():
             window.worker.wait()
         if window.lookup:
             window.lookup.wait()
+        instance.release()
     sys.exit(return_code)
 
 

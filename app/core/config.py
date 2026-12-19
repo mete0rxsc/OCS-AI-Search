@@ -55,8 +55,7 @@ def _positive_float(name: str, raw: str) -> float:
     except ValueError as exc:
         raise ConfigurationError(f"{name} must be a number") from exc
     if not math.isfinite(value) or value <= 0:
-        raise ConfigurationError(
-            f"{name} must be a finite number greater than zero")
+        raise ConfigurationError(f"{name} must be a finite number greater than zero")
     return value
 
 
@@ -93,8 +92,7 @@ def save_env(changes: dict[str, str], path: Path = ENV_FILE) -> None:
         pending = Path(tmp.name)
     try:
         if path.exists():
-            pending.write_text(path.read_text(
-                encoding="utf-8-sig"), encoding="utf-8")
+            pending.write_text(path.read_text(encoding="utf-8-sig"), encoding="utf-8")
         for key, value in changes.items():
             set_key(pending, key, value)
         pending.replace(path)
@@ -154,11 +152,9 @@ class Settings:
             or not parsed.hostname
             or any(c.isspace() for c in base_url)
         ):
-            raise ConfigurationError(
-                "AI_BASE_URL must be an absolute http(s) URL")
+            raise ConfigurationError("AI_BASE_URL must be an absolute http(s) URL")
         if parsed.username or parsed.password or parsed.query or parsed.fragment:
-            raise ConfigurationError(
-                "AI_BASE_URL must not contain credentials, query, or fragment")
+            raise ConfigurationError("AI_BASE_URL must not contain credentials, query, or fragment")
 
         host = get("HOST")
         if host != "localhost":
@@ -166,8 +162,7 @@ class Settings:
                 if not ip_address(host).is_loopback:
                     raise ConfigurationError("HOST must be a loopback address")
             except ValueError as exc:
-                raise ConfigurationError(
-                    "HOST must be localhost or a loopback IP") from exc
+                raise ConfigurationError("HOST must be localhost or a loopback IP") from exc
 
         port = _positive_int("PORT", get("PORT"))
         if port > 65535:
@@ -209,13 +204,11 @@ class Settings:
             ai_base_url=base_url,
             ai_api_key=get("AI_API_KEY"),
             ai_model=get("AI_MODEL"),
-            ai_timeout_seconds=_positive_float(
-                "AI_TIMEOUT_SECONDS", get("AI_TIMEOUT_SECONDS")),
+            ai_timeout_seconds=_positive_float("AI_TIMEOUT_SECONDS", get("AI_TIMEOUT_SECONDS")),
             ai_max_concurrent_requests=_positive_int(
                 "AI_MAX_CONCURRENT_REQUESTS", get("AI_MAX_CONCURRENT_REQUESTS")
             ),
-            ai_max_connections=_positive_int(
-                "AI_MAX_CONNECTIONS", get("AI_MAX_CONNECTIONS")),
+            ai_max_connections=_positive_int("AI_MAX_CONNECTIONS", get("AI_MAX_CONNECTIONS")),
             host=host,
             port=port,
             cache_enabled=_boolean("CACHE_ENABLED", get("CACHE_ENABLED")),
@@ -227,8 +220,7 @@ class Settings:
             tavily_api_key=get("TAVILY_API_KEY"),
             serper_api_key=get("SERPER_API_KEY"),
             serpapi_api_key=get("SERPAPI_API_KEY"),
-            duckduckgo_per_hour=_positive_int(
-                "DUCKDUCKGO_PER_HOUR", get("DUCKDUCKGO_PER_HOUR")),
+            duckduckgo_per_hour=_positive_int("DUCKDUCKGO_PER_HOUR", get("DUCKDUCKGO_PER_HOUR")),
             ddg_instant_per_minute=_positive_int(
                 "DDG_INSTANT_PER_MINUTE", get("DDG_INSTANT_PER_MINUTE")
             ),
@@ -240,8 +232,7 @@ class Settings:
                 "DEEPSEEK_BALANCE_THRESHOLD", get("DEEPSEEK_BALANCE_THRESHOLD")
             ),
             reduce_motion=_boolean("REDUCE_MOTION", get("REDUCE_MOTION")),
-            background_enabled=_boolean(
-                "BACKGROUND_ENABLED", get("BACKGROUND_ENABLED")),
+            background_enabled=_boolean("BACKGROUND_ENABLED", get("BACKGROUND_ENABLED")),
             background_path=get("BACKGROUND_PATH"),
         )
 

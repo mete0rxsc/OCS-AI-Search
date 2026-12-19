@@ -62,7 +62,7 @@ Close the window or select Exit from the tray to stop the gateway and release it
 | `CACHE_ENABLED`, `CACHE_LIMIT` | Off by default. When enabled, SQLite holds up to 3,000 entries by default and evicts the least recently used records first. |
 | `SEARCH_ENABLED`, `SEARCH_PROVIDER`, `SEARCH_COUNT` | Off by default. The default source is `exa`. Request up to 6 results by default, configurable from 1 to 50. |
 | `REDUCE_MOTION` | Reduce animations in the Fluent 2 and Semi interface. |
-| `BACKGROUND_ENABLED`, `BACKGROUND_PATH` | The default background is white. Enable it with an empty path for the included image or supply a local image path. |
+| `BACKGROUND_ENABLED`, `BACKGROUND_PATH` | Background images are enabled by default. Leave the path empty for the built-in image or choose a local file. |
 
 **请求日志** (request log) groups local requests, cache events, searches and model calls. Select a row to compare request and response. Search, filter, pause, copy or clear the log. An HTTP 200 response with a nonzero OCS code appears as a business error.
 

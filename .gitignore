@@ -33,7 +33,6 @@ build/
 *.egg-info/
 Thumbs.db
 .DS_Store
-.git_old/
 
 # Local planning and work logs
 /项目规划.md
