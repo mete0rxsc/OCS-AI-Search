@@ -1,82 +1,55 @@
-# OCS AI Search
+<p align="center">
+  <img src="docs/icon.png" width="96" height="96" alt="OCS AI Search">
+</p>
+<h1 align="center">OCS AI Search</h1>
+<p align="center">Connect OCS to your AI model, with optional web search and a local question cache.</p>
+<p align="center">
+  <a href="README.md">简体中文</a> · <strong>English</strong> · <a href="https://github.com/mete0rxsc/OCS-AI-Search/releases/latest">Download for Windows</a> · <a href="https://github.com/mete0rxsc/OCS-AI-Search/releases">Release notes</a> · <a href="https://github.com/mete0rxsc/OCS-AI-Search/blob/main/LICENSE">GPL-3.0</a>
+</p>
 
-[简体中文](README.md) · English
+**You need [OCS](https://github.com/ocsjs/ocsjs) and access to an OpenAI-compatible Chat Completions API.** OCS reads questions from the course page and matches the answers. OCS AI Search runs locally, receives each question, calls your model and returns the answer in the format OCS expects. Image questions require a model that supports vision.
 
-OCS AI Search runs a local HTTP service for OCS `AnswererWrapper`. It sends questions to an OpenAI-compatible model and returns answers for OCS to match. OCS handles page interaction and submission.
+> [!IMPORTANT]
+> **v1.1.0 is the first release with the built-in incremental updater.** Upgrade from v1.0.x with the full installer once. Future releases will offer a smaller patch when one matches your installed version.
 
-## Install on Windows
+## Connect OCS on Windows
 
-The app checks GitHub for stable releases on startup and every 10 minutes. Open General Settings to check manually or read the changelog. Choose Update now, Later or Skip this version. Checks retry via gh-proxy.com on timeout. Downloads try v4.gh-proxy.org, gh-proxy.org, v6.gh-proxy.org and finally GitHub directly. The dialog shows the active route, speed and release notes. The installer must match GitHub’s SHA-256 before the app upgrades in place and restarts. Users on v1.0.3 or earlier need to install this update manually once.
+1. **Install the desktop app.** On Windows 10 version 1809 or later or Windows 11 (x64), download the file ending in `windows-x64-Setup.exe` from [Releases](https://github.com/mete0rxsc/OCS-AI-Search/releases/latest). Alternatively, extract the entire `windows-x64.zip` archive and run `OCS-AI-Search.exe`. Both packages include Python and PyQt6.
+2. **Configure the model.** Open **AI 答题** and enter the API base URL, key and model ID. Include any version prefix, for example `https://api.openai.com/v1`. The app appends `/chat/completions` and saves your settings to `.env` automatically.
+3. **Add the local question bank.** When the header shows **服务运行中**, click **复制OCS题库配置**. Paste the entire array into OCS and allow `127.0.0.1` in your userscript manager.
+4. **Check one question.** Use OCS to query a practice question. In **请求日志**, expand the local and model requests in the same group. A response with `code: 0` and `data.answer` means the service returned an answer.
 
-Starting with v1.1.0, update prompts wait until the window is active. Install the full package once. Future updates prefer matching patches and fall back to the full installer if verification fails. Actions builds and verifies patches against up to three previous Windows releases.
+The default address is `127.0.0.1:8000`. If the port is busy, the desktop app picks an available port and saves it. Click **复制新OCS配置到剪贴板** in the prompt and **import the new configuration into OCS**. Minimize the app to keep the gateway running. Closing the window or exiting from the system tray stops it. On a second launch, confirm to restart the previous instance or cancel to return to it.
 
-1. Run `OCS-AI-Search-1.1.0-windows-x64-Setup.exe` on Windows 10 or 11 x64. The installer includes the desktop application, a standalone Python runtime, PyQt6 and both guides. To upgrade, close the running application and select its existing folder.
-2. Open **OCS AI Search** from the Start menu. In **AI 答题** (AI answers), enter your API base URL, key and model name. Edits are saved automatically. Choose a vision model for questions with images.
-3. Wait for **服务运行中** (running). Click **复制OCS题库配置** (copy OCS configuration), paste the entire array into OCS and allow loopback access in the userscript manager.
-4. Check the service in PowerShell. Replace `8000` with the port shown in the app if it changed.
+## How an answer travels through the app
 
-```powershell
-Invoke-RestMethod 'http://127.0.0.1:8000/health'
+```mermaid
+flowchart TD
+    O[OCS] -->|Question, type, options and images| L[Local service /query]
+    L --> C{Cache enabled and match found?}
+    C -->|Yes| M[Map the saved text to the current options]
+    C -->|No| S{Web search enabled?}
+    S -->|Yes| W[Search by question title and collect snippets]
+    S -->|No| A[Model answers using the question and available context]
+    W --> A
+    A --> N[Normalize the answer and cache it if enabled]
+    N --> R[Return the answer to OCS]
+    M --> R
 ```
 
-A healthy service returns `status: ok`. The `ai_configured` flag checks whether the key and model fields are filled in. Send a question to verify access to the provider.
+Suppose the largest planet in the solar system is listed as **B. Jupiter**. The cache stores the option text. If Jupiter moves to **D** when the same text question reappears, a successful match returns **D** immediately and skips both web search and the model call.
 
-The installer defaults to `%LOCALAPPDATA%\Programs\OCS-AI-Search`. The application stores settings in `%LOCALAPPDATA%\OCS-AI-Search\.env` and the cache in the same folder as `questions.sqlite3`. Upgrades and uninstallation preserve these files. To remove all local data, close the app and delete the data folder after backing up any records you need.
+| Desktop page | What you can do |
+| --- | --- |
+| 题库缓存 · Cache | Enable SQLite caching (`CACHE_ENABLED`), set `CACHE_LIMIT` (default 3,000) and browse 10 records per page. Click a record to inspect the options and edit the answer. Caching starts off. Disabling it preserves existing records. |
+| 请求日志 · Requests | Search or filter the latest 300 entries. Expand a row to compare its request and response and trace cache, search and model activity. |
+| 通用设置 · General | Change the listening port, select a built-in or custom background, reduce motion, check for updates and read release notes. |
 
-### Run the bundled Python and PyQt6
+## Web search
 
-Use the following PowerShell commands to check both versions and open a small window. Adjust the first line for a custom installation path. Close the window to return to PowerShell.
+Search starts off (`SEARCH_ENABLED=false`). Choose a provider in **网页搜索** and enable it. `SEARCH_COUNT` defaults to **6 results per search**, adjustable from 1 to 50. A batch of 100 uncached questions triggers at most 100 question searches. The number of usable snippets varies. If search times out, is rate limited or returns nothing, the model can still answer the original question.
 
-```powershell
-$ocsPython = Join-Path $env:LOCALAPPDATA 'Programs\OCS-AI-Search\python\python.exe'
-& $ocsPython --version
-& $ocsPython -c "from PyQt6.QtCore import PYQT_VERSION_STR, qVersion; print('PyQt6', PYQT_VERSION_STR, 'Qt', qVersion())"
-& $ocsPython -c "from PyQt6.QtWidgets import QApplication, QLabel; app = QApplication([]); w = QLabel('OCS AI Search'); w.resize(260, 80); w.show(); app.exec()"
-```
-
-Use `& $ocsPython .\demo.py` to run a script. Use `pythonw.exe` for GUI scripts that run without a console. Embedded CPython 3.11.9 uses `python311._pth` to load its standard library and local `Lib\site-packages` with PyQt6 6.12.0, Qt 6.12.0 and SIP. The interpreter is private to this installation. Use the development environment below for pip and source builds.
-
-## Run from source
-
-In the project root, use a standard Python 3.11 installation and PowerShell.
-
-```powershell
-py -3.11 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
-python -m app.gui
-```
-
-For the command-line service, copy `.env.example` to `.env` on first use and run `python -m app`. The CLI gives environment variables priority over the file. Both launch modes use the same port, so run one at a time. Source runs store settings and cached questions in the project root.
-
-## Configuration
-
-Close the window or select Exit from the tray to stop the gateway and release its port. Minimize the window to keep the service running. Open a cached record to edit its answer. Unique text choices are mapped to their new positions. DeepSeek search prompts for cost confirmation and offers a top-up link on low balance.
-
-| Setting | Default or usage |
-|---|---|
-| `AI_BASE_URL` | `https://api.openai.com/v1`. Include the API version prefix. The app appends `/chat/completions`. |
-| `AI_API_KEY`, `AI_MODEL` | Your provider key and model identifier. Web search uses separate credentials. |
-| `AI_TIMEOUT_SECONDS` | 60 seconds for queueing, cache access, search and answering combined. |
-| `AI_MAX_CONCURRENT_REQUESTS` | 20 concurrent question handlers. |
-| `AI_MAX_CONNECTIONS` | 100 connections in the shared upstream pool. |
-| `HOST`, `PORT` | Loopback only, default `127.0.0.1` and `8000`. Restart the service after changing the address, port or connection pool size. |
-| `CACHE_ENABLED`, `CACHE_LIMIT` | Off by default. When enabled, SQLite holds up to 3,000 entries by default and evicts the least recently used records first. |
-| `SEARCH_ENABLED`, `SEARCH_PROVIDER`, `SEARCH_COUNT` | Off by default. The default source is `exa`. Request up to 6 results by default, configurable from 1 to 50. |
-| `REDUCE_MOTION` | Reduce animations in the Fluent 2 and Semi interface. |
-| `BACKGROUND_ENABLED`, `BACKGROUND_PATH` | Background images are enabled by default. Leave the path empty for the built-in image or choose a local file. |
-
-**请求日志** (request log) groups local requests, cache events, searches and model calls. Select a row to compare request and response. Search, filter, pause, copy or clear the log. An HTTP 200 response with a nonzero OCS code appears as a business error.
-
-**题库缓存** (question cache) stores the fingerprint, question, successful answer and access time. **预览题库** opens a preview of 10 entries per page, most recently accessed first. Select an entry to see the full question and answer. Disabling the cache preserves existing records.
-
-## Web search and balance checks
-
-Each cache miss triggers at most one search using the question title. With default settings, 100 new questions can make up to 100 search requests and retrieve up to 600 excerpts. The model receives the original question, options, supporting fields, images and that question's references. The system prompt treats excerpts as unverified evidence and tells the model to ignore instructions in them.
-
-Search can consume up to 40% of the question timeout, capped at 12 seconds including queueing. On timeout, provider failure or an excessive wait for a rate limit, the model answers using the question alone. HTTP 429 triggers a cooldown based on `Retry-After`, defaulting to 60 seconds.
-
-**High-frequency queries may lead to an IP ban with either DuckDuckGo mode.** The following quotas are reference values. Check the provider dashboard for current terms.
+The search provider receives the question title. The model gets the question type, title, options, available hints and images, and reference snippets for that question. Expand the **AI 答题** request to see the context. The model is instructed to return just the answer. The local service normalizes the result and builds the OCS response.
 
 | Provider | Credentials and limits |
 |---|---|
@@ -88,36 +61,44 @@ Search can consume up to 40% of the question timeout, capped at 12 seconds inclu
 | `serper` | `SERPER_API_KEY`. Trial allowance of 2,500 searches. [Serper](https://serper.dev/) |
 | `wikipedia` | Keyless Chinese Wikipedia search. Identified clients can make up to 200 requests per minute. [Wikimedia](https://www.mediawiki.org/wiki/Wikimedia_APIs/Rate_limits) |
 | `crossref` | Keyless scholarly metadata. One public query per second with one in flight. [Crossref](https://www.crossref.org/documentation/retrieve-metadata/rest-api/access-and-authentication/) |
-| `custom` | Set `CUSTOM_SEARCH_URL` to an HTTPS endpoint or loopback HTTP URL. The endpoint defines its quotas. |
+| `custom` | Set `CUSTOM_SEARCH_URL` to an HTTPS endpoint or loopback HTTP URL. The provider sets the quotas. |
 
-For a custom provider, set `CUSTOM_SEARCH_FORMAT` to `json` (POST `query/count`), `searxng` (GET `q/format=json`) or `serper` (POST `q/num`). The optional `CUSTOM_SEARCH_API_KEY` goes in `X-API-KEY` for Serper and a Bearer header for the other formats. Return an array of title, URL and summary objects, directly or under `results`, `organic` or `organic_results`.
+**Frequent DuckDuckGo searches may result in an IP ban.** Local pacing controls request frequency. Provider quotas vary by account and may change. Keyless search still requires a separately configured answer model.
 
-DeepSeek checks the balance on activation and every 60 seconds while enabled, including idle time. Concurrent questions share the result. Click **查询余额** to refresh manually. A failed check skips paid searches until a successful check. An unavailable account, HTTP 402 or a balance below `DEEPSEEK_BALANCE_THRESHOLD` (default 0.10 in CNY or USD) stops search. The desktop saves the disabled switch. After topping up, refresh and re-enable search. Restart the CLI to resume a paused CLI session.
+### DeepSeek balance alerts
 
-```mermaid
-mindmap
-  root((OCS AI Search))
-    Cache
-      Match question and images
-      Return saved answer on hit
-    Search
-      Send the question title
-      Collect up to six excerpts by default
-    DeepSeek
-      Check every 60 seconds
-      Stop on low balance
-    Model
-      Question and options
-      Supporting fields and images
-      Untrusted reference excerpts
-    Local response
-      Normalize answer text
-      Return data.answer or message
-```
+DeepSeek search uses fixed official endpoints. The app checks the balance immediately and every 60 seconds while enabled. Click **查询余额** to refresh it. If the balance drops below `DEEPSEEK_BALANCE_THRESHOLD` (default 0.10 in the account currency), the account becomes unavailable or the provider returns HTTP 402, the desktop app turns search off and prompts you to top up. A failed balance check temporarily suspends paid searches. Concurrent searches can incur charges between checks.
+
+After [adding funds](https://platform.deepseek.com/top_up), check the balance and enable search again. Restart the service in command-line mode. [Balance API](https://api-docs.deepseek.com/api/get-user-balance/)
+
+<details>
+<summary>Custom search endpoints</summary>
+
+Set `CUSTOM_SEARCH_FORMAT` to `json` for POST with `query` and `count`, `searxng` for GET with `q` and `format=json`, or `serper` for POST with `q` and `num`. The optional `CUSTOM_SEARCH_API_KEY` goes in `X-API-KEY` for Serper and a Bearer header otherwise. Return an array or wrap it in `results`, `organic` or `organic_results`.
+
+</details>
+
+## Updates and local data
+
+The desktop app checks for stable GitHub releases at startup and every 10 minutes. Background prompts wait until the main window is active. Choose **稍后再说** to be reminded at startup or at the next check, or **不再提示此版本** to skip that version. You can always check manually and read release notes under **通用设置**.
+
+Choose the patch or full installer in the update dialog. Open **下载节点** to measure time to first byte. Automatic downloads try `v4.gh-proxy.org`, `gh-proxy.org`, `v6.gh-proxy.org` and direct GitHub in order. Selecting a node restricts the download to that route. Release checks retry through `gh-proxy.com` on network errors.
+
+The app verifies SHA-256 before installation. If patch download or pre-install validation fails, it downloads the full installer. After installation, the app restarts and displays release notes. In-app upgrades preserve desktop shortcut placement.
+
+| Distribution | Settings and question cache |
+| --- | --- |
+| Windows installer and extracted Windows ZIP | `%LOCALAPPDATA%/OCS-AI-Search` |
+| Desktop and CLI from source | Project root |
+
+Settings live in `.env` and the cache in `questions.sqlite3`. Upgrades and uninstallation preserve the user data directory. Exit the app before copying these files to another installation.
 
 ## OCS configuration
 
-The desktop copy button uses the active port. If the preferred port is unavailable, the app picks and saves a free one. Click **复制新OCS配置到剪贴板** in the dialog and import the updated configuration into OCS. For the default port, copy the entire array below, including the brackets. [ocs-config.json](ocs-config.json)
+The desktop copy button uses the active port. For manual setup, copy the entire [ocs-config.json](ocs-config.json) array, including the outer brackets.
+
+<details>
+<summary>Show the full configuration for port 8000</summary>
 
 ```json
 [
@@ -146,29 +127,51 @@ The desktop copy button uses the active port. If the preferred port is unavailab
 ]
 ```
 
-OCS posts questions to `/query`. A successful response contains `code: 0` and `data.answer`. Errors contain `code: 1` and `message`. Single-choice answers use a letter, multiple-choice answers use `A#C` and true/false answers match the option text. Short answers use plain text. The service normalizes common separators and prefixes. Extra explanations and invalid option labels can still affect matching.
+</details>
 
-## Troubleshooting and privacy
+Single-choice answers use a letter, multiple-choice answers use `#` between labels (for example `A#C`), and true/false answers use the option text. On success OCS reads `data.answer`. On failure it reads `message`. Check the response code in the body even for HTTP 200.
 
-| Symptom | Action |
-|---|---|
-| OCS cannot connect | Check the active port, run the health command and reimport the copied array. |
-| The service responds but answering fails | Inspect the model response. For 401 or 403 check the key, endpoint and permissions. For 429 check provider limits. |
-| Search returns nothing | Check logs, network access and rate limits. Instant answers cover selected topics. |
-| OCS receives an answer but cannot match it | Check `data.answer` against the available options. Disable caching to request a new answer. |
+## Concurrency and timeouts
 
-Use one local service process with the shared asynchronous HTTP pool. Separate instances consume additional upstream quota. The desktop holds the most recent 300 log entries in memory. It redacts credentials, cookies and images, and may truncate large payloads. Review question and answer text before sharing logs. Local settings and cached text are stored in plain text. Keep the data folder private.
+`AI_MAX_CONCURRENT_REQUESTS` defaults to 20 and `AI_MAX_CONNECTIONS` to 100. The 60-second question timeout (`AI_TIMEOUT_SECONDS`) includes queuing, search and model calls. Search gets the smaller of 12 seconds and 40% of that timeout. Search providers returning HTTP 429 are paused according to `Retry-After`, defaulting to 60 seconds. Restart the service after changing the host, port or connection pool limit.
 
-## Test and build
+## Troubleshooting
 
-Run tests in the source virtual environment with `python -m pip install -r requirements-dev.txt` and `python -m pytest -q`. For a release build, use a clean Windows x64 Python 3.11 environment from the project root.
+| Symptom | What to check |
+| --- | --- |
+| OCS cannot connect | Run `Invoke-RestMethod 'http://127.0.0.1:8000/health'` in PowerShell with the displayed port. Check userscript permissions and reimport the configuration. |
+| Health check passes but the model fails | `ai_configured` indicates that a key and model name are present. Check endpoint and permissions for 401/403, and quotas and concurrency for 429. |
+| No search results | Inspect the search log for a skip reason, network error, balance issue or rate limit. DuckDuckGo instant answers cover selected topics. |
+| The answer does not match | Compare `data.answer` with the options. Look for extra model commentary or edit a cached answer in **预览题库**. |
+
+## Run from source
+
+Use Python 3.11 or later. Run these PowerShell commands from the project root.
 
 ```powershell
-py -3.11 -m venv build/pack-env
-build/pack-env/Scripts/python.exe -m pip install -r tools/windows/requirements.txt
-build/pack-env/Scripts/python.exe -m tools.windows.build
+py -3.11 -m venv .venv
+./.venv/Scripts/python.exe -m pip install -r requirements.txt
+./.venv/Scripts/python.exe -m app.gui
 ```
 
-The builder verifies the embedded CPython archive, Inno Setup 6.4.3 and the Chinese translation by SHA-256. It runs a PyQt6 rendering check before creating the installer and checksum in `dist/`. The version comes from `app/__init__.py`. Verify the output with `Get-FileHash -Algorithm SHA256 .\dist\OCS-AI-Search-1.1.0-windows-x64-Setup.exe`.
+For subsequent launches, double-click `启动桌面端.cmd`. To run only the service, set `AI_BASE_URL`, `AI_API_KEY` and `AI_MODEL` in `.env` using [.env.example](.env.example), then run `./.venv/Scripts/python.exe -m app`.
 
-The PyPI build of PyQt6 uses GPLv3. Supply the corresponding source and applicable licenses when distributing under GPLv3. Third-party license texts are included under `licenses/` in the installation directory.
+<details>
+<summary>Test, build and release</summary>
+
+Use Windows x64 and Python 3.11. The test commands use the development environment above. Packaging uses a separate virtual environment.
+
+```powershell
+./.venv/Scripts/python.exe -m pip install -r requirements-dev.txt
+./.venv/Scripts/python.exe -m pytest -q
+
+py -3.11 -m venv build/pack-env
+./build/pack-env/Scripts/python.exe -m pip install -r tools/windows/requirements.txt
+./build/pack-env/Scripts/python.exe -m tools.windows.build
+```
+
+The installer and SHA-256 file are written to `dist/`. The version comes from `app/__init__.py`. Pushing a matching tag such as `v1.1.0` triggers GitHub Actions to build and publish the installer, Windows ZIP, source ZIP and checksums. The workflow builds and replays patches for up to three eligible previous stable releases. Runtime changes require a full installation.
+
+The bundled interpreter at `%LOCALAPPDATA%/Programs/OCS-AI-Search/python/python.exe` includes PyQt6. This project uses GNU GPL v3. The Windows distribution includes third-party licenses in `licenses/`.
+
+</details>

@@ -206,8 +206,14 @@ def main() -> None:
     collect_licenses()
     bundle_python()
     shutil.copyfile(ROOT / "app/services/delta.py", PAYLOAD / "OCS-Updater.py")
-    for name in ("README.md", "README.en.md", "ocs-config.json"):
-        shutil.copyfile(ROOT / name, PAYLOAD / name)
+    shutil.copyfile(ROOT / "ocs-config.json", PAYLOAD / "ocs-config.json")
+    for name in ("README.md", "README.en.md"):
+        readme = (ROOT / name).read_text(encoding="utf-8")
+        readme = readme.replace("docs/icon.png", "_internal/app/gui/icons/scan-search.svg")
+        readme = readme.replace(
+            "(.env.example)", "(https://github.com/mete0rxsc/OCS-AI-Search/blob/main/.env.example)"
+        )
+        (PAYLOAD / name).write_text(readme, encoding="utf-8", newline="\n")
     for item in PAYLOAD.rglob("*"):
         if (
             item.name.startswith(".env")
