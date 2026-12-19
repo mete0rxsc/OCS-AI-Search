@@ -37,13 +37,16 @@ Source: "{#Payload}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
 
 [Icons]
 Name: "{userprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"
-Name: "{userdesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
+Name: "{userdesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon; Check: CreateDesktopShortcut
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
 Filename: "{app}\{#AppExe}"; Parameters: "--updated-to={#Version}"; Flags: nowait; Check: IsUpdate
 
 [Code]
+var
+  ExistingInstall: Boolean;
+
 function OpenProcess(Access: LongWord; Inherit: Boolean; PID: LongWord): LongWord;
   external 'OpenProcess@kernel32.dll stdcall';
 function WaitForSingleObject(Handle: LongWord; Timeout: LongWord): LongWord;
@@ -56,11 +59,17 @@ begin
   Result := WizardSilent and (ExpandConstant('{param:OCSUPDATE|0}') = '1');
 end;
 
+function CreateDesktopShortcut: Boolean;
+begin
+  Result := not IsUpdate and not ExistingInstall and not FileExists(ExpandConstant('{userdesktop}\{#AppName}.lnk'));
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   PID, Handle: LongWord;
 begin
   Result := '';
+  ExistingInstall := FileExists(ExpandConstant('{app}\{#AppExe}'));
   if not IsUpdate then Exit;
   PID := StrToIntDef(ExpandConstant('{param:OCSPID|0}'), 0);
   if PID = 0 then Exit;

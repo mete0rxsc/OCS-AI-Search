@@ -205,6 +205,7 @@ def main() -> None:
     )
     collect_licenses()
     bundle_python()
+    shutil.copyfile(ROOT / "app/services/delta.py", PAYLOAD / "OCS-Updater.py")
     for name in ("README.md", "README.en.md", "ocs-config.json"):
         shutil.copyfile(ROOT / name, PAYLOAD / name)
     for item in PAYLOAD.rglob("*"):

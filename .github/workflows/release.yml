@@ -49,6 +49,10 @@ jobs:
           $expected = (Get-Content "$setup.sha256" -Raw).Split(' ')[0]
           if ((Get-FileHash $setup -Algorithm SHA256).Hash -ne $expected) { throw 'Checksum mismatch' }
           git archive --format=zip --prefix="$base/" --output="dist/$base-source.zip" HEAD
+      - name: Generate and replay incremental updates
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m tools.windows.patches
       - name: Package Windows ZIP and generate changelog
         shell: pwsh
         run: |
@@ -65,7 +69,7 @@ jobs:
           if (Test-Path $notes) { Copy-Item $notes dist/release-notes.md }
           "" , "## Changes in v$env:VERSION", "" | Add-Content dist/release-notes.md
           git log --no-merges -50 --format='- %s (%h)' $range | Add-Content dist/release-notes.md
-          "", "## Downloads", "", "Run the Windows x64 setup or extract the Windows ZIP. Each download has a matching SHA-256 file." | Add-Content dist/release-notes.md
+          "", "## Downloads", "", "Run the Windows x64 setup or extract the Windows ZIP. The desktop updater selects matching patch ZIPs automatically. Each download has a matching SHA-256 file." | Add-Content dist/release-notes.md
       - uses: actions/upload-artifact@v4
         with:
           name: windows-x64

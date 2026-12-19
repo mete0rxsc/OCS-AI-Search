@@ -1,3 +1,3 @@
 """OCS local AI answer service."""
 
-__version__ = "1.0.11"
+__version__ = "1.1.0"

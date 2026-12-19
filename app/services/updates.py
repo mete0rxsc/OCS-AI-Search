@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import re
+import sys
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -11,6 +12,7 @@ from time import monotonic
 import httpx
 
 from app import __version__
+from app.services.delta import patch_name
 
 REPO = "mete0rxsc/OCS-AI-Search"
 API = f"https://api.github.com/repos/{REPO}/releases/latest"
@@ -34,14 +36,41 @@ class Release:
     notes: str
     digest: str
     size: int
+    full: Release | None = None
 
     @property
     def filename(self):
+        if self.full:
+            return patch_name(__version__, self.number)
         return f"OCS-AI-Search-{self.number}-windows-x64-Setup.exe"
 
     @property
     def url(self):
         return f"https://github.com/{REPO}/releases/download/v{self.number}/{self.filename}"
+
+
+def select_package(full, assets):
+    root = Path(sys.executable).parent
+    if (
+        not getattr(sys, "frozen", False)
+        or not (root / "OCS-Updater.py").is_file()
+        or not (root / "python/pythonw.exe").is_file()
+        or f"--patch-failed={full.number}" in sys.argv
+    ):
+        return full
+    name = patch_name(__version__, full.number)
+    for item in assets:
+        if not isinstance(item, dict) or item.get("name") != name:
+            continue
+        size, checksum = item.get("size"), item.get("digest")
+        if (
+            type(size) is int
+            and 0 < size < full.size
+            and isinstance(checksum, str)
+            and re.fullmatch(r"sha256:[a-fA-F0-9]{64}", checksum)
+        ):
+            return Release(full.number, full.notes, checksum[7:].lower(), size, full)
+    return full
 
 
 def latest(client):
@@ -77,9 +106,10 @@ def latest(client):
             checksum = (
                 digest[7:] if isinstance(digest, str) and digest.startswith("sha256:") else ""
             )
-            return Release(
+            full = Release(
                 number, str(data.get("body") or "详见 GitHub Release")[:32000], checksum, size
             )
+            return select_package(full, assets) if trusted else full
     raise ValueError("新版安装包尚未就绪，请稍后重试")
 
 

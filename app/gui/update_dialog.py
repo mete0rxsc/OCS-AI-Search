@@ -34,8 +34,11 @@ class NodeProbe(QRunnable):
                 ) as response:
                     response.raise_for_status()
                     first = await anext(response.aiter_bytes(1), b"")
+                    magic = b"P" if self.url.endswith(".zip") else b"M"
                     result = (
-                        f"{round((monotonic() - start) * 1000)} ms" if first == b"M" else "响应异常"
+                        f"{round((monotonic() - start) * 1000)} ms"
+                        if first == magic
+                        else "响应异常"
                     )
         except (TimeoutError, httpx.TimeoutException):
             result = "超时"
@@ -141,7 +144,9 @@ class UpdateDialog(QDialog):
         titles.addWidget(self.title)
         subtitle = f"OCS AI Search   ·   v{__version__}"
         if release:
-            subtitle += f"   →   v{release.number}     ·     {amount(release.size)}"
+            subtitle += f"   →   v{release.number}"
+            if not release.full:
+                subtitle += f"     ·     完整安装包 {amount(release.size)}"
         titles.addWidget(label(subtitle, 13, SOFT))
         heading.addLayout(titles, 1)
         layout.addLayout(heading)
@@ -161,6 +166,23 @@ class UpdateDialog(QDialog):
         selector.addWidget(label("下载节点", 14, bold=True))
         selector.addStretch()
         self.nodes = NodeSelector(release.url)
+        self.method = QComboBox(self)
+        self.method.hide()
+        if release.full:
+            self.resize(600, 565)
+            options = box()
+            options.addWidget(label("更新方式", 14, bold=True))
+            options.addStretch()
+            self.method.setAccessibleName("更新方式")
+            self.method.setFixedSize(300, 34)
+            self.method.setStyleSheet(self.nodes.styleSheet())
+            saved = 100 - round(100 * release.size / release.full.size)
+            self.method.addItem(f"增量更新 · {amount(release.size)} · 节省 {saved}%", release)
+            self.method.addItem(f"完整更新 · {amount(release.full.size)}", release.full)
+            self.method.currentIndexChanged.connect(self.select_method)
+            options.addWidget(self.method)
+            self.method.show()
+            layout.addLayout(options)
         selector.addWidget(self.nodes)
         layout.addLayout(selector)
         self.progress = QWidget()
@@ -209,7 +231,12 @@ class UpdateDialog(QDialog):
         layout.addLayout(actions)
         self.now.setDefault(True)
 
+    def select_method(self):
+        self.release = self.method.currentData()
+        self.nodes.url = self.release.url
+
     def downloading(self):
+        self.method.setEnabled(False)
         self.nodes.setEnabled(False)
         self.title.setText("正在下载更新")
         self.skip.hide()
@@ -241,6 +268,7 @@ class UpdateDialog(QDialog):
         self.percent.setText(f"{count * 100 // size}%")
 
     def failed(self, message):
+        self.method.setEnabled(True)
         self.nodes.setEnabled(True)
         self.title.setText("更新失败")
         self.progress.hide()

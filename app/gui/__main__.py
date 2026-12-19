@@ -1,6 +1,7 @@
 import platform
 import sys
 
+from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QApplication
 
 from app.gui.instance import DesktopInstance
@@ -35,6 +36,8 @@ def main():
     instance.attach(window)
     window.enable_tray()
     updater = Updater(window)
+    if updater.just_updated:
+        window.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
     window.show()
     try:
         return_code = app.exec()
