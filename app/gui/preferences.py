@@ -26,6 +26,7 @@ from app.core.config import (
     save_env,
 )
 from app.gui.cache_preview import CachePreview
+from app.services.updates import REPO
 from app.gui.theme import (
     INK,
     RED,
@@ -415,7 +416,20 @@ class Preferences(QObject):
         self.show_filename(self.values["BACKGROUND_PATH"])
         row(form, "监听地址", self.edit("HOST", 210), "仅限本机，重启服务后生效")
         row(form, "监听端口", self.edit("PORT", 210), "重启服务后生效")
+        form.addSpacing(20)
+        form.addWidget(label("开源信息", 17, INK, True))
+        repository = Button(REPO, "globe")
+        repository.clicked.connect(lambda: self.open_project())
+        row(form, "GitHub 仓库", repository)
+        license_button = Button("GNU GPL v3")
+        license_button.clicked.connect(lambda: self.open_project("/blob/main/LICENSE"))
+        row(form, "开源许可证", license_button, "GNU General Public License v3.0")
         return panel
+
+    def open_project(self, suffix=""):
+        url = f"https://github.com/{REPO}{suffix}"
+        if not QDesktopServices.openUrl(QUrl(url)):
+            self.notice.emit(f"无法打开浏览器，请访问 {url}")
 
     def show_filename(self, path, failed=False):
         self.reset_image.setEnabled(bool(path))

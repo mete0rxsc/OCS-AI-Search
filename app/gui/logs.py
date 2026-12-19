@@ -18,6 +18,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from app import __version__
 from app.core.trace import Entry
 from app.gui.theme import (
     AMBER,
@@ -237,7 +238,10 @@ class Logs(QWidget):
         self.empty.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.reveal = motion(self, 260, self._height)
         self.summary = label("", 12, SOFT)
-        layout.addWidget(self.summary)
+        footer = box()
+        footer.addWidget(self.summary, 1)
+        footer.addWidget(label(f"v{__version__}", 12, SOFT))
+        layout.addLayout(footer)
         self.stats()
 
     def resizeEvent(self, event):

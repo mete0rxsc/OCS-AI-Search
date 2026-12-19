@@ -141,6 +141,7 @@ def make_version_info() -> None:
 def collect_licenses() -> None:
     licenses = PAYLOAD / "licenses"
     licenses.mkdir(exist_ok=True)
+    shutil.copyfile(ROOT / "LICENSE", licenses / "OCS-AI-Search-GPL-3.0.txt")
     shutil.copyfile(Path(sys.base_prefix) / "LICENSE.txt", licenses / "Python.txt")
     shutil.copyfile(ROOT / "app/gui/icons/LICENSE", licenses / "Lucide.txt")
     shutil.copyfile(TOOLS / "inno/tools/license.txt", licenses / "InnoSetup.txt")
