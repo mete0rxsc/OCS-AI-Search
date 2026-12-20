@@ -22,7 +22,7 @@ from app.schemas.ocs import (
     OCSQueryRequest,
     OCSSuccessResponse,
 )
-from app.services.ai_client import AIServiceError, OpenAICompatibleClient
+from app.services.ai_client import AIClient, AIServiceError
 from app.services.answer_service import AnswerService
 from app.services.cache import CACHE_PATH, QuestionCache
 from app.services.images import InvalidImageInput
@@ -119,7 +119,7 @@ async def _lifespan(
                     app.state.ai_semaphore = asyncio.Semaphore(current.ai_max_concurrent_requests)
                 inspector.secrets = current.secrets
                 client.timeout = httpx.Timeout(current.ai_timeout_seconds)
-                ai_client = OpenAICompatibleClient(current, client)
+                ai_client = AIClient(current, client)
 
                 def report(result: Balance) -> None:
                     if on_balance and app.state.answer_service.search is search:

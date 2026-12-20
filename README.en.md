@@ -7,7 +7,7 @@
   <a href="README.md">简体中文</a> · <strong>English</strong> · <a href="https://github.com/mete0rxsc/OCS-AI-Search/releases/latest">Download for Windows</a> · <a href="https://github.com/mete0rxsc/OCS-AI-Search/releases">Release notes</a> · <a href="https://github.com/mete0rxsc/OCS-AI-Search/blob/main/LICENSE">GPL-3.0</a>
 </p>
 
-**You need [OCS](https://github.com/ocsjs/ocsjs) and access to an OpenAI-compatible Chat Completions API.** OCS reads questions from the course page and matches the answers. OCS AI Search runs locally, receives each question, calls your model and returns the answer in the format OCS expects. Image questions require a model that supports vision.
+**You need [OCS](https://github.com/ocsjs/ocsjs) and access to one of the model APIs listed below.** OCS reads questions from the course page and matches the answers. OCS AI Search runs locally, receives each question, calls your model and returns the answer in the format OCS expects. Image questions require a model that supports vision.
 
 > [!IMPORTANT]
 > **v1.1.0 is the first release with the built-in incremental updater.** Upgrade from v1.0.x with the full installer once. Future releases will offer a smaller patch when one matches your installed version.
@@ -15,11 +15,25 @@
 ## Connect OCS on Windows
 
 1. **Install the desktop app.** On Windows 10 version 1809 or later or Windows 11 (x64), download the file ending in `windows-x64-Setup.exe` from [Releases](https://github.com/mete0rxsc/OCS-AI-Search/releases/latest). Alternatively, extract the entire `windows-x64.zip` archive and run `OCS-AI-Search.exe`. Both packages include Python and PyQt6.
-2. **Complete first-run setup.** Enter the API base URL, key and model ID. Include any version prefix, for example `https://api.openai.com/v1`. The app appends `/chat/completions`. Choose whether to enable web search and local caching. Click **保存配置** to save to `.env`, then **完成** on the fireworks page to start the service. Existing configurations open directly in the main window. You can edit the model settings under **AI 答题**.
+2. **Complete first-run setup.** Enter the base or full API URL, model ID and required key. Check the detected protocol and request URL. Choose whether to enable web search and local caching. Click **保存配置** to save to `.env`, then **完成** on the fireworks page to start the service. Existing configurations open directly in the main window. You can edit the model settings under **AI 答题**.
 3. **Add the local question bank.** When the header shows **服务运行中**, click **复制OCS题库配置**. Paste the entire array into OCS and allow `127.0.0.1` in your userscript manager.
 4. **Check one question.** Use OCS to query a practice question. In **请求日志**, expand the local and model requests in the same group. A response with `code: 0` and `data.answer` means the service returned an answer.
 
 The default address is `127.0.0.1:8000`. If the port is busy, the desktop app picks an available port and saves it. Click **复制新OCS配置到剪贴板** in the prompt and **import the new configuration into OCS**. Minimize the app to keep the gateway running. Closing the window or exiting from the system tray stops it. On a second launch, confirm to restart the previous instance or cancel to return to it.
+
+## Model APIs
+
+`AI_PROTOCOL=auto` checks the full path first, then the provider hostname and port. A generic relay ending in `/v1` defaults to Chat Completions. Override the protocol if needed and preview the final URL. Detection runs locally.
+
+| Protocol | AI_PROTOCOL | Example request path |
+| --- | --- | --- |
+| OpenAI Chat Completions | `chat` | `/v1/chat/completions` |
+| OpenAI Responses | `responses` | `/v1/responses` |
+| Anthropic Messages | `anthropic` | `/v1/messages` |
+| Google Gemini | `gemini` | `/v1beta/models/{model}:generateContent` |
+| Ollama Chat | `ollama` | `/api/chat` |
+
+The app removes repeated route suffixes. A model in a full Gemini URL takes precedence over `AI_MODEL`. For local Ollama, enter `http://localhost:11434` and leave the key blank. Gemini and Ollama require Base64 images for image questions.
 
 ## How an answer travels through the app
 
@@ -140,7 +154,8 @@ Single-choice answers use a letter, multiple-choice answers use `#` between labe
 | Symptom | What to check |
 | --- | --- |
 | OCS cannot connect | Run `Invoke-RestMethod 'http://127.0.0.1:8000/health'` in PowerShell with the displayed port. Check userscript permissions and reimport the configuration. |
-| Health check passes but the model fails | `ai_configured` indicates that a key and model name are present. Check endpoint and permissions for 401/403, and quotas and concurrency for 429. |
+| HTTP 404 or 405 | Use `POST /query` locally. For upstream errors, check the protocol, final POST URL and model ID against the provider’s docs. |
+| Health check passes but the model fails | `ai_configured` indicates that the required local settings are present. Check endpoint and permissions for 401/403, and quotas and concurrency for 429. |
 | No search results | Inspect the search log for a skip reason, network error, balance issue or rate limit. DuckDuckGo instant answers cover selected topics. |
 | The answer does not match | Compare `data.answer` with the options. Look for extra model commentary or edit a cached answer in **预览题库**. |
 
@@ -154,7 +169,7 @@ py -3.11 -m venv .venv
 ./.venv/Scripts/python.exe -m app.gui
 ```
 
-For subsequent launches, double-click `启动桌面端.cmd`. To run only the service, set `AI_BASE_URL`, `AI_API_KEY` and `AI_MODEL` in `.env` using [.env.example](.env.example), then run `./.venv/Scripts/python.exe -m app`.
+For subsequent launches, double-click `启动桌面端.cmd`. To run only the service, set `AI_BASE_URL`, `AI_PROTOCOL`, `AI_API_KEY` and `AI_MODEL` in `.env` using [.env.example](.env.example), then run `./.venv/Scripts/python.exe -m app`.
 
 <details>
 <summary>Test, build and release</summary>
@@ -170,7 +185,7 @@ py -3.11 -m venv build/pack-env
 ./build/pack-env/Scripts/python.exe -m tools.windows.build
 ```
 
-The installer and SHA-256 file are written to `dist/`. The version comes from `app/__init__.py`. Pushing a matching tag such as `v1.1.0` triggers GitHub Actions to build and publish the installer, Windows ZIP, source ZIP and checksums. The workflow builds and replays patches for up to three eligible previous stable releases. Runtime changes require a full installation.
+The installer and SHA-256 file are written to `dist/`. The version comes from `app/__init__.py`. Pushing a matching tag such as `v1.2.0` triggers GitHub Actions to build and publish the installer, Windows ZIP, source ZIP and checksums. The workflow builds and replays patches for up to three eligible previous stable releases. Runtime changes require a full installation.
 
 The bundled interpreter at `%LOCALAPPDATA%/Programs/OCS-AI-Search/python/python.exe` includes PyQt6. This project uses GNU GPL v3. The Windows distribution includes third-party licenses in `licenses/`.
 

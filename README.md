@@ -7,7 +7,7 @@
   <strong>简体中文</strong> · <a href="README.en.md">English</a> · <a href="https://github.com/mete0rxsc/OCS-AI-Search/releases/latest">下载 Windows 版</a> · <a href="https://github.com/mete0rxsc/OCS-AI-Search/releases">更新日志</a> · <a href="https://github.com/mete0rxsc/OCS-AI-Search/blob/main/LICENSE">GPL-3.0</a>
 </p>
 
-**使用前请准备好 [OCS 网课助手](https://github.com/ocsjs/ocsjs) 和兼容 OpenAI Chat Completions 的模型接口。** OCS 负责读取课程页面上的题目和匹配答案。OCS AI Search 在你的电脑上运行，接收题目、调用模型，再按 OCS 题库格式返回结果。图片题需要支持视觉输入的模型。
+**使用前请准备好 [OCS 网课助手](https://github.com/ocsjs/ocsjs) 和下表中任一种模型接口。** OCS 负责读取课程页面上的题目和匹配答案。OCS AI Search 在你的电脑上运行，接收题目、调用模型，再按 OCS 题库格式返回结果。图片题需要支持视觉输入的模型。
 
 > [!IMPORTANT]
 > **v1.1.0 首次内置增量更新器。** 从 v1.0.x 升级，请先完整安装一次。之后如果发布页有匹配的增量包，应用会优先提供增量更新，并显示可节省的下载量。
@@ -15,11 +15,25 @@
 ## 从安装到接通 OCS
 
 1. **安装桌面端。** 在 Windows 10（1809 及以上）或 Windows 11 x64 上，从 [Releases](https://github.com/mete0rxsc/OCS-AI-Search/releases/latest) 下载以 `windows-x64-Setup.exe` 结尾的安装包。也可以完整解压 `windows-x64.zip` 后运行 `OCS-AI-Search.exe`。两种发行包都自带 Python 和 PyQt6。
-2. **完成首次设置。** 填写接口地址、API Key 和模型 ID。地址包含服务商要求的版本前缀，例如 `https://api.openai.com/v1`，程序会自动追加 `/chat/completions`。依次选择是否开启联网搜索和本地题库缓存，点击「保存配置」写入 `.env`，看到烟花后点击「完成」启动服务。已有配置的用户会直接进入主界面，可在「AI 答题」等页面修改设置。
+2. **完成首次设置。** 填写接口地址、模型 ID 和服务商要求的 API Key，核对自动识别的协议和请求地址。依次选择是否开启联网搜索和本地题库缓存，点击「保存配置」写入 `.env`，看到烟花后点击「完成」启动服务。已有配置的用户会直接进入主界面，可在「AI 答题」等页面修改设置。
 3. **导入题库。** 等待顶部显示「服务运行中」，点击左上角「复制OCS题库配置」。在 OCS 中添加题库，粘贴剪贴板里的完整数组，并在用户脚本管理器中允许连接 `127.0.0.1`。
 4. **验证一次请求。** 让 OCS 查询一道练习题，打开「请求日志」，展开同一组的「本地接口」和「AI 答题」。看到 `code: 0` 和 `data.answer` 即表示本地服务已返回答案。
 
 默认监听 `127.0.0.1:8000`。若端口被占用，桌面端会改用可用端口并保存。点击弹窗里的「复制新OCS配置到剪贴板」后，**在 OCS 中重新导入**。最小化可以保持服务运行，关闭主窗口或从托盘退出会停止网关。重复启动时，选择「确定」会先关闭旧实例并等待端口释放，选择「取消」会回到已有窗口。
+
+## 模型接口
+
+`AI_PROTOCOL=auto` 优先识别完整路径，再根据官方域名和端口判断。中转站只给出 `/v1` 时默认使用 Chat Completions。若服务商要求其他协议，请手动选择，并在预览中核对最终地址。识别过程在本地完成。
+
+| 协议 | AI_PROTOCOL | 请求路径示例 |
+| --- | --- | --- |
+| OpenAI Chat Completions | `chat` | `/v1/chat/completions` |
+| OpenAI Responses | `responses` | `/v1/responses` |
+| Anthropic Messages | `anthropic` | `/v1/messages` |
+| Google Gemini | `gemini` | `/v1beta/models/{model}:generateContent` |
+| Ollama Chat | `ollama` | `/api/chat` |
+
+可以直接粘贴完整地址，程序会清理重复的路径后缀。Gemini 完整地址中的模型名优先于 `AI_MODEL`。本地 Ollama 可填 `http://localhost:11434`，密钥留空。Gemini 和 Ollama 图片题需要 Base64 图片。
 
 ## 一道题如何得到答案
 
@@ -140,7 +154,8 @@ flowchart TD
 | 现象 | 检查方法 |
 | --- | --- |
 | OCS 无法连接 | 用 PowerShell 执行 `Invoke-RestMethod 'http://127.0.0.1:8000/health'`，按界面替换端口。核对脚本管理器权限并重新导入配置。 |
-| 健康检查成功，答题仍失败 | `ai_configured` 只表示密钥和模型名已填写。展开日志，401/403 检查接口和权限，429 检查配额与并发。 |
+| HTTP 404 或 405 | 本地题库应使用 `POST /query`。若是上游报错，请在「AI 答题」对照服务商文档核对协议、最终 POST 地址和模型 ID。 |
+| 健康检查成功，答题仍失败 | `ai_configured` 只表示本地配置齐全。展开日志，401/403 检查接口和权限，429 检查配额与并发。 |
 | 搜索结果为空 | 查看「网页搜索」日志中的跳过原因。检查网络、余额与限速，DuckDuckGo 即时摘要仅覆盖部分主题。 |
 | 返回答案与选项不符 | 对照 `data.answer` 和原题选项，检查模型是否附加了解释。若命中旧答案，在「预览题库」中修改记录。 |
 
@@ -154,7 +169,7 @@ py -3.11 -m venv .venv
 ./.venv/Scripts/python.exe -m app.gui
 ```
 
-之后可双击 `启动桌面端.cmd`。只运行本地服务时，按 [.env.example](.env.example) 配置 `AI_BASE_URL`、`AI_API_KEY` 和 `AI_MODEL`，再运行 `./.venv/Scripts/python.exe -m app`。
+之后可双击 `启动桌面端.cmd`。只运行本地服务时，按 [.env.example](.env.example) 配置 `AI_BASE_URL`、`AI_PROTOCOL`、`AI_API_KEY` 和 `AI_MODEL`，再运行 `./.venv/Scripts/python.exe -m app`。
 
 <details>
 <summary>测试、打包和发布</summary>
@@ -170,7 +185,7 @@ py -3.11 -m venv build/pack-env
 ./build/pack-env/Scripts/python.exe -m tools.windows.build
 ```
 
-本地安装包及其 SHA-256 校验文件位于 `dist/`。版本号取自 `app/__init__.py`。推送匹配的版本标签（如 `v1.1.0`）会触发 GitHub Actions 构建并发布安装包、Windows ZIP、源码 ZIP 和校验文件。工作流会尝试为最近三个符合条件的正式版生成增量包，并回放验证。Python 运行时变化时使用完整安装包。
+本地安装包及其 SHA-256 校验文件位于 `dist/`。版本号取自 `app/__init__.py`。推送匹配的版本标签（如 `v1.2.0`）会触发 GitHub Actions 构建并发布安装包、Windows ZIP、源码 ZIP 和校验文件。工作流会尝试为最近三个符合条件的正式版生成增量包，并回放验证。Python 运行时变化时使用完整安装包。
 
 安装版随附的 Python 默认位于 `%LOCALAPPDATA%/Programs/OCS-AI-Search/python/python.exe`，可以直接导入 PyQt6。项目采用 GNU GPL v3，第三方许可证随程序放在 `licenses/` 目录。
 

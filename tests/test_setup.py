@@ -66,6 +66,26 @@ def test_setup_round_trip(qt, tmp_path, monkeypatch, search, cache):
     assert saved.search_enabled == search and saved.cache_enabled == cache
 
 
+def test_protocol_preview_and_persistence(qt, tmp_path):
+    path = tmp_path / ".env"
+    wizard = SetupDialog(path)
+    wizard.fields["AI_BASE_URL"].setText("http://localhost:11434/api/chat")
+    wizard.fields["AI_MODEL"].setText("local")
+    assert "Ollama" in wizard.preview_url.text()
+    for _ in range(4):
+        wizard.next.click()
+    assert wizard.result() == QDialog.DialogCode.Accepted
+    assert read_env(path)["AI_PROTOCOL"] == "auto"
+    window = Console(path, autostart=False)
+    prefs = window.prefs
+    assert "Ollama" in prefs.preview_url.text()
+    prefs.protocol.setCurrentIndex(prefs.protocol.findData("responses"))
+    assert prefs.preview_url.text().endswith("/responses")
+    assert prefs.flush().ai_protocol == "responses"
+    assert read_env(path)["AI_PROTOCOL"] == "responses"
+    window.close()
+
+
 def test_modal_scrim_tracks_window(qt, tmp_path):
     window = Console(tmp_path / ".env", autostart=False)
     window.show()

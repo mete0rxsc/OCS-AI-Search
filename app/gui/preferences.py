@@ -25,6 +25,7 @@ from app.core.config import (
     read_env,
     save_env,
 )
+from app.core.endpoints import AI_PROTOCOLS, resolve_endpoint
 from app.gui.cache_preview import CachePreview
 from app.services.updates import REPO
 from app.gui.theme import (
@@ -69,6 +70,35 @@ def choices(items, selected):
         QComboBox QAbstractItemView::item {min-height:30px; padding:2px 8px;}
     """)
     return menu
+
+
+def endpoint_preview(protocol, fields):
+    preview = label("", 13, SOFT)
+    preview.setWordWrap(True)
+    preview.setMinimumWidth(1)
+    preview.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+    address = fields["AI_BASE_URL"]
+    model = fields["AI_MODEL"]
+    key = fields["AI_API_KEY"]
+
+    def refresh():
+        try:
+            endpoint = resolve_endpoint(address.text(), protocol.currentData() or "auto", model.text())
+        except ValueError:
+            preview.setText("请检查接口地址和模型名称，密钥请单独填写。")
+            return
+        key.setPlaceholderText("输入答题服务密钥" if endpoint.requires_key else "本地 Ollama 可留空")
+        name = AI_PROTOCOLS[endpoint.protocol]
+        if endpoint.protocol == "gemini" and not endpoint.model:
+            preview.setText(f"{name} · 填写模型名称后显示实际请求地址")
+            return
+        preview.setText(f"{name}  ·  POST {endpoint.url}")
+
+    address.textChanged.connect(refresh)
+    model.textChanged.connect(refresh)
+    protocol.currentIndexChanged.connect(refresh)
+    refresh()
+    return preview
 
 
 def page(title):
@@ -193,9 +223,17 @@ class Preferences(QObject):
 
     def ai_page(self):
         panel, form = page("AI 答题")
-        row(form, "接口地址", self.edit("AI_BASE_URL", 380), "兼容 OpenAI 的 API 根地址")
+        self.protocol = choices(AI_PROTOCOLS, self.values["AI_PROTOCOL"] or "auto")
+        row(form, "接口协议", self.protocol, "自动识别完整路径和常用服务地址，可手动指定。")
+        self.protocol.currentIndexChanged.connect(
+            lambda: self.change("AI_PROTOCOL", self.protocol.currentData())
+        )
+        row(form, "接口地址", self.edit("AI_BASE_URL", 380), "支持根地址和完整请求地址")
         row(form, "API Key", self.edit("AI_API_KEY", 380, "输入答题服务密钥"))
         row(form, "模型名称", self.edit("AI_MODEL", 380, "输入模型 ID"))
+        self.preview_url = endpoint_preview(self.protocol, self.fields)
+        form.addSpacing(10)
+        form.addWidget(self.preview_url)
         row(form, "请求超时（秒）", self.edit("AI_TIMEOUT_SECONDS"))
         row(form, "最大并发请求数", self.edit("AI_MAX_CONCURRENT_REQUESTS"))
         row(form, "连接池上限", self.edit("AI_MAX_CONNECTIONS"), "重启服务后生效")

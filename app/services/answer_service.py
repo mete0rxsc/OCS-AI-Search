@@ -8,7 +8,7 @@ import sqlite3
 from typing import Any
 
 from app.schemas.ocs import OCSQueryRequest
-from app.services.ai_client import AIServiceError, OpenAICompatibleClient
+from app.services.ai_client import AIClient, AIServiceError
 from app.services.cache import QuestionCache, cache_metadata, fingerprint
 from app.services.images import normalize_images
 from app.services.search import WebSearch
@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 class AnswerService:
     def __init__(
         self,
-        ai_client: OpenAICompatibleClient,
+        ai_client: AIClient,
         search: WebSearch,
         cache: QuestionCache | None = None,
     ) -> None:

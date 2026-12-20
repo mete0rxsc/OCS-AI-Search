@@ -74,8 +74,10 @@ class Inspector:
 
         def redact(data):
             if isinstance(data, dict):
+                if data.get("type") == "image" and "source" in data:
+                    return {"type": "image", "source": "[已隐藏]"}
                 return {
-                    key: "[已隐藏]" if _PRIVATE.search(key) else redact(value)
+                    key: "[已隐藏]" if _PRIVATE.search(key) or key == "inlineData" else redact(value)
                     for key, value in data.items()
                 }
             if isinstance(data, list):

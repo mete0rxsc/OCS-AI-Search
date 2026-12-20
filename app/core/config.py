@@ -12,6 +12,8 @@ from urllib.parse import urlparse
 
 from dotenv import dotenv_values, set_key
 
+from app.core.endpoints import AI_PROTOCOLS, Endpoint, resolve_endpoint
+
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 # PyInstaller replaces the resource directory during upgrades. Keep user data separate.
 DATA_ROOT = PROJECT_ROOT
@@ -129,6 +131,7 @@ class Settings:
     reduce_motion: bool = False
     background_enabled: bool = True
     background_path: str = ""
+    ai_protocol: str = "auto"
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -142,19 +145,13 @@ class Settings:
             return values.get(name, str(getattr(defaults, name.lower()))).strip()
 
         base_url = get("AI_BASE_URL").rstrip("/")
+        protocol = get("AI_PROTOCOL").lower() or "auto"
+        if protocol not in AI_PROTOCOLS:
+            raise ConfigurationError("AI_PROTOCOL 无效，请重新选择接口协议")
         try:
-            parsed = urlparse(base_url)
-            _ = parsed.port
+            resolve_endpoint(base_url, protocol, get("AI_MODEL"))
         except ValueError as exc:
-            raise ConfigurationError("AI_BASE_URL 地址无效") from exc
-        if (
-            parsed.scheme not in {"http", "https"}
-            or not parsed.hostname
-            or any(c.isspace() for c in base_url)
-        ):
-            raise ConfigurationError("AI_BASE_URL must be an absolute http(s) URL")
-        if parsed.username or parsed.password or parsed.query or parsed.fragment:
-            raise ConfigurationError("AI_BASE_URL must not contain credentials, query, or fragment")
+            raise ConfigurationError("AI_BASE_URL 地址或模型名称无效，请检查接口设置") from exc
 
         host = get("HOST")
         if host != "localhost":
@@ -202,6 +199,7 @@ class Settings:
                 raise ConfigurationError(f"{name} 包含无效字符")
         return cls(
             ai_base_url=base_url,
+            ai_protocol=protocol,
             ai_api_key=get("AI_API_KEY"),
             ai_model=get("AI_MODEL"),
             ai_timeout_seconds=_positive_float("AI_TIMEOUT_SECONDS", get("AI_TIMEOUT_SECONDS")),
@@ -258,5 +256,10 @@ class Settings:
         )
 
     @property
+    def ai_endpoint(self) -> Endpoint:
+        return resolve_endpoint(self.ai_base_url, self.ai_protocol, self.ai_model)
+
+    @property
     def ai_configured(self) -> bool:
-        return bool(self.ai_api_key and self.ai_model)
+        endpoint = self.ai_endpoint
+        return bool(endpoint.model and (self.ai_api_key or not endpoint.requires_key))

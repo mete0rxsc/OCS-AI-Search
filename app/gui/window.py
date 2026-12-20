@@ -450,7 +450,8 @@ class Console(QWidget):
         if settings and settings != active:
             self.worker.configure(settings)
         if settings and not settings.ai_configured:
-            self.error("请在 AI 答题中填写 API Key 和模型名称")
+            missing = "API Key 和模型名称" if settings.ai_endpoint.requires_key else "模型名称"
+            self.error(f"请在 AI 答题中填写{missing}")
         if settings and settings.search_enabled and settings.search_setup_error:
             self.error(settings.search_setup_error)
 

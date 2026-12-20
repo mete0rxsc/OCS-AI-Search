@@ -8,6 +8,8 @@ from PyQt6.QtGui import QColor, QPainter, QPen
 from PyQt6.QtWidgets import QDialog, QLineEdit, QStackedWidget, QWidget
 
 from app.core.config import ConfigurationError, Settings, read_env, save_env
+from app.core.endpoints import AI_PROTOCOLS
+from app.gui.preferences import choices, endpoint_preview
 from app.gui.theme import (
     BLUE,
     GREEN,
@@ -97,10 +99,19 @@ class SetupDialog(QDialog):
         layout.addLayout(progress)
         self.pages = QStackedWidget()
         layout.addWidget(self.pages)
-        form = self.page("接入你的 AI", "填写兼容 OpenAI 的接口信息，之后可在「AI 答题」中修改。")
+        form = self.page("接入你的 AI", "粘贴接口地址自动识别协议，也可以按服务商的说明手动选择。")
+        self.protocol = choices(AI_PROTOCOLS, "auto")
+        self.protocol.setAccessibleName("接口协议")
+        protocol_row = box(gap=12)
+        caption = label("接口协议", bold=True)
+        caption.setFixedWidth(82)
+        protocol_row.addWidget(caption)
+        protocol_row.addWidget(self.protocol)
+        protocol_row.addStretch()
+        form.addLayout(protocol_row)
         self.fields = {}
         for key, title, hint in (
-            ("AI_BASE_URL", "接口地址", "服务商的 API 根地址"),
+            ("AI_BASE_URL", "接口地址", "服务商的 API 根地址或完整请求地址"),
             ("AI_API_KEY", "API Key", "输入答题服务密钥"),
             ("AI_MODEL", "模型名称", "输入服务商提供的模型 ID"),
         ):
@@ -117,6 +128,8 @@ class SetupDialog(QDialog):
             self.fields[key] = field
         self.fields["AI_BASE_URL"].setText(Settings().ai_base_url)
         self.fields["AI_API_KEY"].setEchoMode(QLineEdit.EchoMode.Password)
+        self.preview_url = endpoint_preview(self.protocol, self.fields)
+        form.addWidget(self.preview_url)
         self.search = self.option(
             "是否开启联网搜索？",
             "缓存未命中时，程序会用题干搜索网页，把摘要和原题一起交给 AI。",
@@ -214,22 +227,17 @@ class SetupDialog(QDialog):
             self.accept()
             return
         values = {key: field.text().strip() for key, field in self.fields.items()}
+        values["AI_PROTOCOL"] = self.protocol.currentData()
         if index == 0:
-            for key, value in values.items():
-                if not value:
-                    self.error.setText(f"请填写「{self.fields[key].accessibleName()}」")
-                    self.fields[key].setFocus()
-                    return
-            if values["AI_BASE_URL"].rstrip("/").endswith("/chat/completions"):
-                self.error.setText("请填写接口根地址，去掉末尾的 /chat/completions。")
-                return
             try:
-                Settings.from_values(values)
+                settings = Settings.from_values(values)
             except ConfigurationError as exc:
-                if str(exc).startswith("AI_BASE_URL"):
-                    self.error.setText("请输入有效的 HTTP 或 HTTPS 接口根地址，密钥请单独填写。")
-                else:
-                    self.error.setText("请检查 API Key 是否包含中文或不可见字符。")
+                self.error.setText(str(exc))
+                return
+            if not settings.ai_configured:
+                key = "AI_MODEL" if not settings.ai_endpoint.model else "AI_API_KEY"
+                self.error.setText(f"请填写「{self.fields[key].accessibleName()}」")
+                self.fields[key].setFocus()
                 return
         if index == 2:
             values["SEARCH_ENABLED"] = str(self.search.isChecked()).lower()
