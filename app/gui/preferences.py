@@ -27,7 +27,7 @@ from app.core.config import (
 )
 from app.core.endpoints import AI_PROTOCOLS, resolve_endpoint
 from app.gui.cache_preview import CachePreview
-from app.services.updates import REPO
+from app.gui.cache_review import CacheReview, export_cache_button
 from app.gui.theme import (
     INK,
     RED,
@@ -40,6 +40,8 @@ from app.gui.theme import (
     load_image,
 )
 from app.services.cache import CACHE_PATH
+from app.services.cache_review import REVIEW_DEFAULTS
+from app.services.updates import REPO
 
 QUOTAS = {
     "exa": "免 Key。开源默认每 IP 每秒 2 次、每天 50 次，线上额度可能调整。填写 Key 后使用账户配额。",
@@ -72,22 +74,26 @@ def choices(items, selected):
     return menu
 
 
-def endpoint_preview(protocol, fields):
+def endpoint_preview(protocol, fields, prefix="AI"):
     preview = label("", 13, SOFT)
     preview.setWordWrap(True)
     preview.setMinimumWidth(1)
     preview.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-    address = fields["AI_BASE_URL"]
-    model = fields["AI_MODEL"]
-    key = fields["AI_API_KEY"]
+    address = fields[f"{prefix}_BASE_URL"]
+    model = fields[f"{prefix}_MODEL"]
+    key = fields[f"{prefix}_API_KEY"]
 
     def refresh():
+        if prefix == "REVIEW" and not address.text().strip():
+            preview.setText("填写校验地址后可预览实际请求地址。")
+            return
         try:
             endpoint = resolve_endpoint(address.text(), protocol.currentData() or "auto", model.text())
         except ValueError:
             preview.setText("请检查接口地址和模型名称，密钥请单独填写。")
             return
-        key.setPlaceholderText("输入答题服务密钥" if endpoint.requires_key else "本地 Ollama 可留空")
+        hint = "输入校验服务密钥" if prefix == "REVIEW" else "输入答题服务密钥"
+        key.setPlaceholderText(hint if endpoint.requires_key else "本地 Ollama 可留空")
         name = AI_PROTOCOLS[endpoint.protocol]
         if endpoint.protocol == "gemini" and not endpoint.model:
             preview.setText(f"{name} · 填写模型名称后显示实际请求地址")
@@ -152,6 +158,7 @@ class Preferences(QObject):
         super().__init__()
         self.path = path
         self.values = {k.upper(): str(v) for k, v in asdict(Settings()).items()}
+        self.values.update(REVIEW_DEFAULTS)
         self.values.update(read_env(path))
         self.pending = {}
         self.fields = {}
@@ -412,13 +419,43 @@ class Preferences(QObject):
         row(form, "最多保存条数", self.edit("CACHE_LIMIT"), "超出容量时先移除最久未使用的条目。")
         self.preview = Button("预览题库", "database")
         self.preview.clicked.connect(self.open_preview)
+        self.export_cache = export_cache_button(self.preview, CACHE_PATH)
+        actions = QWidget()
+        buttons = box(actions)
+        buttons.addWidget(self.preview)
+        buttons.addWidget(self.export_cache)
         row(
             form,
             "本地数据库",
-            self.preview,
-            "点击记录可修改答案。题干、选项和答案以明文保存在 questions.sqlite3。",
+            actions,
+            "预览可修改答案，导出包含全部缓存。题库以明文保存在 questions.sqlite3。",
         )
+        form.addSpacing(16)
+        self.review = Button("二次校验", "bot", primary=True)
+        self.review_dialog = None
+        self.review.clicked.connect(self.open_review)
+        row(form, "题库二次校验", self.review, "用独立模型重新作答，查看差异或导入第三方 AI 的选择。")
+        self.review_protocol = choices(AI_PROTOCOLS, self.values["REVIEW_PROTOCOL"] or "auto")
+        self.review_protocol.currentIndexChanged.connect(
+            lambda: self.change("REVIEW_PROTOCOL", self.review_protocol.currentData())
+        )
+        row(form, "校验协议", self.review_protocol)
+        row(form, "校验接口地址", self.edit("REVIEW_BASE_URL", 380, "输入根地址或完整请求地址"))
+        row(form, "校验 API Key", self.edit("REVIEW_API_KEY", 380, "输入校验服务密钥"))
+        row(form, "校验模型", self.edit("REVIEW_MODEL", 380, "输入模型 ID"))
+        form.addSpacing(10)
+        form.addWidget(endpoint_preview(self.review_protocol, self.fields, "REVIEW"))
         return panel
+
+    def open_review(self):
+        dialog = CacheReview(CACHE_PATH, self.values.copy(), self.review.window())
+        self.review_dialog = dialog
+        dialog.finished.connect(self.review_closed)
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        dialog.open()
+
+    def review_closed(self):
+        self.review_dialog = None
 
     def open_preview(self):
         dialog = CachePreview(CACHE_PATH, self.preview.window())

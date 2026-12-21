@@ -16,6 +16,9 @@ from PyQt6.QtWidgets import (
 )
 
 from app.core.config import ENV_FILE, Settings
+from app.gui.logs import Logs
+from app.gui.ocs import PortNotice, copy_configuration, endpoint
+from app.gui.preferences import Preferences
 from app.gui.theme import (
     BLUE,
     GREEN,
@@ -32,10 +35,8 @@ from app.gui.theme import (
     motion,
     picture,
 )
-from app.gui.logs import Logs
-from app.gui.ocs import PortNotice, copy_configuration, endpoint
-from app.gui.preferences import Preferences
 from app.gui.worker import BalanceThread, ServiceThread
+from app.services.cache_review import REVIEW_DEFAULTS
 from app.services.search import Balance
 
 PAGES = [
@@ -311,6 +312,7 @@ class Console(QWidget):
         if self.worker:
             initial = self.worker.active
             if changed_keys - {
+                *REVIEW_DEFAULTS,
                 "REDUCE_MOTION",
                 "BACKGROUND_PATH",
                 "BACKGROUND_ENABLED",
@@ -507,6 +509,8 @@ class Console(QWidget):
         self.activateWindow()
 
     def closeEvent(self, event):
+        if self.prefs.review_dialog and self.prefs.review_dialog.worker:
+            self.prefs.review_dialog.worker.shutdown()
         if self.port_notice and self.port_notice.isVisible():
             self.port_notice.activateWindow()
             event.ignore()

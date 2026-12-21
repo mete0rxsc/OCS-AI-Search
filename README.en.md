@@ -59,6 +59,19 @@ Suppose the largest planet in the solar system is listed as **B. Jupiter**. The 
 | 请求日志 · Requests | Search or filter the latest 300 entries. Expand a row to compare its request and response and trace cache, search and model activity. |
 | 通用设置 · General | Change the listening port, select a built-in or custom background, reduce motion, check for updates and read release notes. |
 
+## Cache export and independent review
+
+Choose **导出全部题库 JSON** in cache settings, preview or review to save questions, options, answers, selected text and access times across all pages as UTF-8 JSON. You can export and review existing entries while caching is disabled.
+
+1. Set the review protocol, URL, API key and model (`REVIEW_PROTOCOL`, `REVIEW_BASE_URL`, `REVIEW_API_KEY` and `REVIEW_MODEL`). All five model protocols are available. Choose a different model or endpoint. Open **二次校验**, check the question count and select **开始校验**.
+2. Each eligible question uses one request with the question, options and available supplemental text. The original answer stays local. The app skips known image questions and records missing the question or required options. Older records use available text until another cache hit supplies more details.
+3. Choose **保留原答案** (keep original) or **采用校验答案** (use review) for each disagreement. For a third opinion, select **导出差异 JSON** and ask another AI to follow the file's `instructions`. Save its response as JSON and click **导入 AI 选择**.
+4. Check the selections and click **确认应用**. Pending disagreements survive restarts. Copy each ID from the exported file and use `original` or `review` for the choice.
+
+```json
+{"choices":[{"id":"replace with actual exported id","choice":"review"}]}
+```
+
 ## Web search
 
 Search starts off (`SEARCH_ENABLED=false`). Choose a provider in **网页搜索** and enable it. `SEARCH_COUNT` defaults to **6 results per search**, adjustable from 1 to 50. A batch of 100 uncached questions triggers at most 100 question searches. The number of usable snippets varies. If search times out, is rate limited or returns nothing, the model can still answer the original question.
@@ -185,7 +198,7 @@ py -3.11 -m venv build/pack-env
 ./build/pack-env/Scripts/python.exe -m tools.windows.build
 ```
 
-The installer and SHA-256 file are written to `dist/`. The version comes from `app/__init__.py`. Pushing a matching tag such as `v1.2.0` triggers GitHub Actions to build and publish the installer, Windows ZIP, source ZIP and checksums. The workflow builds and replays patches for up to three eligible previous stable releases. Runtime changes require a full installation.
+The installer and SHA-256 file are written to `dist/`. The version comes from `app/__init__.py`. Pushing a matching tag such as `v1.2.1` triggers GitHub Actions to build and publish the installer, Windows ZIP, source ZIP and checksums. The workflow builds and replays patches for up to three eligible previous stable releases. Runtime changes require a full installation.
 
 The bundled interpreter at `%LOCALAPPDATA%/Programs/OCS-AI-Search/python/python.exe` includes PyQt6. This project uses GNU GPL v3. The Windows distribution includes third-party licenses in `licenses/`.
 

@@ -15,6 +15,7 @@ from PyQt6.QtWidgets import (
     QTreeWidgetItem,
 )
 
+from app.gui.cache_review import export_cache_button
 from app.gui.theme import BLUE, RED, SOFT, Button, box, label
 from app.services.cache import PAGE_SIZE, CachePage, edit_answer, preview_page, selection
 
@@ -33,6 +34,8 @@ class CachePreview(QDialog):
         self.total = label("", 13, SOFT)
         heading.addWidget(self.total)
         heading.addStretch()
+        self.export_cache = export_cache_button(self, path)
+        heading.addWidget(self.export_cache)
         self.refresh = Button("刷新", "refresh-cw")
         self.refresh.clicked.connect(lambda: self.load(self.page.number))
         heading.addWidget(self.refresh)

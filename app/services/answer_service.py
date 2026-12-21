@@ -31,9 +31,9 @@ class AnswerService:
         if self.cache is None:
             return None
         try:
-            options, match_key = metadata
+            options, match_key, context = metadata
             value = await self.cache.access(
-                key, answer, title=title, options=options, match_key=match_key
+                key, answer, title=title, options=options, match_key=match_key, context=context
             )
         except sqlite3.Error as exc:
             logger.warning("Cache operation failed (%s)", type(exc).__name__)
@@ -57,7 +57,7 @@ class AnswerService:
                 return cached
         self._ai_client.ensure_configured()
         sources = await self.search.search(query.title)
-        messages = self._build_messages(query, images, sources)
+        messages = self.build_messages(query, images, sources)
         if sources:
             self.search.trace.note(
                 "网页搜索", f"已附加 {len(sources)} 条资料", "参考资料与本题一起发送给答题模型。"
@@ -71,7 +71,7 @@ class AnswerService:
         return answer
 
     @staticmethod
-    def _build_messages(
+    def build_messages(
         query: OCSQueryRequest, images: list[str], sources: list[str]
     ) -> list[dict[str, Any]]:
         question_type = _as_text(query.question_type)
@@ -163,6 +163,16 @@ _JUDGEMENT_WORDS = {
 }
 
 
+def judgement_options(options: Any) -> list[str]:
+    values = _option_values(options)
+    if len(values) != 2:
+        return []
+    cleaned = [_strip_option_label(value) for value in values]
+    if {_judgement_kind(value) for value in cleaned} != {"correct", "incorrect"}:
+        return []
+    return cleaned
+
+
 def _normalize_judgement_answer(answer: str, options: Any) -> str:
     """Return judgement text that OCS 5.4.2's resolver can match.
 
@@ -170,20 +180,15 @@ def _normalize_judgement_answer(answer: str, options: Any) -> str:
     a judgement question. Its resolver does not translate an answer label such as
     ``B`` into the option text, so do that conversion before returning the answer.
     """
-    option_values = _option_values(options)
-    if len(option_values) != 2:
-        return answer
-
-    cleaned_options = [_strip_option_label(value) for value in option_values]
-    option_kinds = [_judgement_kind(value) for value in cleaned_options]
-    if set(option_kinds) != {"correct", "incorrect"}:
+    cleaned_options = judgement_options(options)
+    if not cleaned_options:
         return answer
 
     answer_without_label = _strip_option_label(answer)
     answer_kind = _judgement_kind(answer_without_label)
     if answer_kind:
-        for value, kind in zip(cleaned_options, option_kinds):
-            if kind == answer_kind:
+        for value in cleaned_options:
+            if _judgement_kind(value) == answer_kind:
                 return value
 
     label_match = re.fullmatch(r"(?:选项\s*)?([A-Z]|[12])", answer.strip(), flags=re.IGNORECASE)
