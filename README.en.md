@@ -59,11 +59,26 @@ Suppose the largest planet in the solar system is listed as **B. Jupiter**. The 
 | 请求日志 · Requests | Search or filter the latest 300 entries. Expand a row to compare its request and response and trace cache, search and model activity. |
 | 通用设置 · General | Change the listening port, select a built-in or custom background, reduce motion, check for updates and read release notes. |
 
-## Cache export and independent review
+## Question banks, sharing and review
 
-Choose **导出全部题库 JSON** in cache settings, preview or review to save questions, options, answers, selected text and access times across all pages as UTF-8 JSON. You can export and review existing entries while caching is disabled.
+In **题库缓存**, use **新建分类** to create a category. With caching enabled, choose **新题存入** at the top right of the **请求日志** home page to automatically save new questions in that category. Both pages share the selection, and the app remembers it across restarts. Existing and uncategorized questions go to **默认题库**. Lookups search all categories. In **预览题库**, click a question to change its category or answer. To move several questions, check rows on the current page, pick a destination and click **移动所选**.
 
-1. Set the review protocol, URL, API key and model (`REVIEW_PROTOCOL`, `REVIEW_BASE_URL`, `REVIEW_API_KEY` and `REVIEW_MODEL`). All five model protocols are available. Choose a different model or endpoint. Open **二次校验**, check the question count and select **开始校验**.
+- **Share a bank.** Click **导出全部题库 JSON** for all pages, or select a category in the preview and click **导出当前分类**. The UTF-8 JSON includes questions, options, answers, selected text, categories and access times.
+- **Import a bank.** Choose **导入题库 JSON**. This merges categories and keeps local answers and categories for duplicates. If the combined bank exceeds capacity, raise **最多保存条数** and retry the import. You can manage banks while caching is disabled. Enable caching to use them for answers.
+
+### External AI review
+
+Open **二次校验** and choose all questions or a category. Click **导出校验题目 JSON** and **复制提示词**. Send the file and prompt to an external AI. The file includes the same prompt and the questions. Original answers stay local. This works without a review API. Save the response as UTF-8 JSON and click **导入校验结果**. Use the exported ID for each question and omit any uncertain answers.
+
+~~~json
+{"format":"ocs-external-results-v1","items":[{"id":"replace with actual question id","answer":"A#C"}]}
+~~~
+
+Review disagreements and click **确认应用** to apply your choices. Duplicate, stale or out-of-scope IDs invalidate the batch. Review skips known image questions, incomplete records and pending disagreements.
+
+### Independent API review and resolving differences
+
+1. Set the review protocol, URL, API key and model (`REVIEW_PROTOCOL`, `REVIEW_BASE_URL`, `REVIEW_API_KEY` and `REVIEW_MODEL`). All five model protocols are available. Choose a different model or endpoint. Open **二次校验**, check the question count and select **开始 API 校验**.
 2. Each eligible question uses one request with the question, options and available supplemental text. The original answer stays local. The app skips known image questions and records missing the question or required options. Older records use available text until another cache hit supplies more details.
 3. Choose **保留原答案** (keep original) or **采用校验答案** (use review) for each disagreement. For a third opinion, select **导出差异 JSON** and ask another AI to follow the file's `instructions`. Save its response as JSON and click **导入 AI 选择**.
 4. Check the selections and click **确认应用**. Pending disagreements survive restarts. Copy each ID from the exported file and use `original` or `review` for the choice.

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sqlite3
 from dataclasses import asdict
 from pathlib import Path
 
@@ -7,7 +8,6 @@ from PyQt6.QtCore import QObject, Qt, QTimer, QUrl, pyqtSignal
 from PyQt6.QtGui import QDesktopServices
 from PyQt6.QtWidgets import (
     QApplication,
-    QComboBox,
     QFileDialog,
     QLineEdit,
     QMessageBox,
@@ -28,6 +28,8 @@ from app.core.config import (
 from app.core.endpoints import AI_PROTOCOLS, resolve_endpoint
 from app.gui.cache_preview import CachePreview
 from app.gui.cache_review import CacheReview, export_cache_button
+from app.gui.category import CategoryPicker, NewCategoryDialog
+from app.gui.combo import ComboBox
 from app.gui.theme import (
     INK,
     RED,
@@ -39,8 +41,8 @@ from app.gui.theme import (
     label,
     load_image,
 )
-from app.services.cache import CACHE_PATH
-from app.services.cache_review import REVIEW_DEFAULTS
+from app.services.cache import CACHE_PATH, import_records, set_category
+from app.services.cache_review import REVIEW_DEFAULTS, parse_cache
 from app.services.updates import REPO
 
 QUOTAS = {
@@ -57,20 +59,11 @@ QUOTAS = {
 
 
 def choices(items, selected):
-    menu = QComboBox()
+    menu = ComboBox()
     menu.setFixedSize(255, 34)
-    menu.setCursor(Qt.CursorShape.PointingHandCursor)
     for value, text in items.items():
         menu.addItem(text, value)
     menu.setCurrentIndex(menu.findData(selected.lower()))
-    menu.setStyleSheet("""
-        QComboBox {padding:0 12px; border:1px solid #d1d1d1; border-radius:5px; background:white;}
-        QComboBox:hover {background:#f5f5f5;}
-        QComboBox:focus {border-color:#0f6cbd;}
-        QComboBox QAbstractItemView {background:white; border:1px solid #dce1e7;
-                    outline:0; selection-background-color:#eaf3ff; selection-color:#115ea3;}
-        QComboBox QAbstractItemView::item {min-height:30px; padding:2px 8px;}
-    """)
     return menu
 
 
@@ -153,6 +146,7 @@ class Preferences(QObject):
     changed = pyqtSignal(str, str)
     check = pyqtSignal()
     notice = pyqtSignal(str)
+    categories_changed = pyqtSignal()
 
     def __init__(self, path: Path):
         super().__init__()
@@ -417,24 +411,40 @@ class Preferences(QObject):
             "命中缓存时直接返回答案，跳过网页搜索和模型请求。",
         )
         row(form, "最多保存条数", self.edit("CACHE_LIMIT"), "超出容量时先移除最久未使用的条目。")
+        self.category = self.destination_picker()
+        self.new_category = Button("新建分类", "plus")
+        self.new_category.clicked.connect(self.create_category)
+        destination = QWidget()
+        controls = box(destination)
+        controls.addWidget(self.category)
+        controls.addWidget(self.new_category)
+        row(form, "新题存入", destination, "未分类的题目存入默认题库。答题时查找所有分类。")
         self.preview = Button("预览题库", "database")
         self.preview.clicked.connect(self.open_preview)
         self.export_cache = export_cache_button(self.preview, CACHE_PATH)
+        self.import_cache = Button("导入题库 JSON")
+        self.import_cache.clicked.connect(self.import_bank)
         actions = QWidget()
         buttons = box(actions)
         buttons.addWidget(self.preview)
+        buttons.addWidget(self.import_cache)
         buttons.addWidget(self.export_cache)
         row(
             form,
             "本地数据库",
             actions,
-            "预览可修改答案，导出包含全部缓存。题库以明文保存在 questions.sqlite3。",
+            "在预览中改答案、移动题目或导出单个分类。导入重复题时保留本地答案。",
         )
         form.addSpacing(16)
         self.review = Button("二次校验", "bot", primary=True)
         self.review_dialog = None
         self.review.clicked.connect(self.open_review)
-        row(form, "题库二次校验", self.review, "用独立模型重新作答，查看差异或导入第三方 AI 的选择。")
+        row(
+            form,
+            "题库二次校验",
+            self.review,
+            "打开后可导出题目给外部 AI 校验。使用独立 API 校验时填写下方配置。",
+        )
         self.review_protocol = choices(AI_PROTOCOLS, self.values["REVIEW_PROTOCOL"] or "auto")
         self.review_protocol.currentIndexChanged.connect(
             lambda: self.change("REVIEW_PROTOCOL", self.review_protocol.currentData())
@@ -446,6 +456,50 @@ class Preferences(QObject):
         form.addSpacing(10)
         form.addWidget(endpoint_preview(self.review_protocol, self.fields, "REVIEW"))
         return panel
+
+    def destination_picker(self):
+        picker = CategoryPicker(CACHE_PATH)
+        picker.setAccessibleName("新题存入")
+        picker.textActivated.connect(self.select_category)
+        self.categories_changed.connect(picker.reload)
+        return picker
+
+    def create_category(self):
+        dialog = NewCategoryDialog(self.category.window())
+        dialog.accepted.connect(lambda: self.select_category(dialog.name.text()))
+        dialog.open()
+
+    def select_category(self, name):
+        try:
+            set_category(CACHE_PATH, name)
+        except ValueError as exc:
+            self.notice.emit(str(exc))
+        except (sqlite3.Error, OSError):
+            self.notice.emit("保存分类失败，请检查题库文件后重试。")
+        self.categories_changed.emit()
+
+    def import_bank(self):
+        parent = self.import_cache.window()
+        filename, _ = QFileDialog.getOpenFileName(parent, "导入题库", "", "JSON (*.json)")
+        if not filename:
+            return
+        try:
+            records = parse_cache(Path(filename).read_text(encoding="utf-8-sig"))
+            settings = self.flush()
+            if not settings:
+                return
+            added = import_records(CACHE_PATH, records, settings.cache_limit)
+        except (sqlite3.Error, OSError, UnicodeError):
+            QMessageBox.warning(parent, "导入失败", "请检查文件权限、UTF-8 编码和题库数据库。")
+            return
+        except ValueError as exc:
+            QMessageBox.warning(parent, "导入失败", str(exc))
+            return
+        self.categories_changed.emit()
+        summary = f"已导入 {added} 条，跳过重复题 {len(records) - added} 条。"
+        if not settings.cache_enabled:
+            summary += "\n开启「启用题库缓存」后，答题时即可使用这些记录。"
+        QMessageBox.information(parent, "导入题库", summary)
 
     def open_review(self):
         dialog = CacheReview(CACHE_PATH, self.values.copy(), self.review.window())

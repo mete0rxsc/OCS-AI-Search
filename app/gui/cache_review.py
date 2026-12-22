@@ -21,13 +21,17 @@ from PyQt6.QtWidgets import (
     QTreeWidgetItem,
 )
 
+from app.gui.category import CategoryPicker
 from app.gui.theme import BLUE, GREEN, RED, SOFT, Button, box, icon, label
 from app.services.ai_client import AIClient, AIServiceError
-from app.services.cache import apply_reviews, cache_snapshot, save_review
+from app.services.cache import apply_reviews, cache_snapshot, save_external_reviews, save_review
 from app.services.cache_review import (
+    EXTERNAL_PROMPT,
     cache_document,
     check_answer,
+    external_document,
     parse_choices,
+    parse_external,
     review_document,
     review_settings,
     unavailable_reason,
@@ -59,16 +63,19 @@ def export_cache_button(parent, path):
     return button
 
 
-def export_cache(parent, path):
+def export_cache(parent, path, category=None):
     try:
-        records = cache_snapshot(path)
+        records = cache_snapshot(path, category)
     except (OSError, sqlite3.Error, TypeError, ValueError):
         QMessageBox.warning(parent, "导出失败", "暂时无法读取题库，请检查数据库。")
         return
+    name = category or "全部题库"
+    if not name.endswith("题库"):
+        name += "题库"
     if not records:
         QMessageBox.information(parent, "导出题库", "暂无缓存记录。")
-    elif save_json(parent, "全部题库.json", cache_document(records)):
-        QMessageBox.information(parent, "导出题库", f"已导出全部 {len(records)} 条记录。")
+    elif save_json(parent, name + ".json", cache_document(records)):
+        QMessageBox.information(parent, "导出题库", f"已导出「{name}」共 {len(records)} 条记录。")
 
 
 class ReviewWorker(QThread):
@@ -154,21 +161,36 @@ class CacheReview(QDialog):
         self.worker = None
         self.decisions = {}
         self.setWindowTitle("题库二次校验")
-        self.resize(890, 640)
+        self.resize(900, 678)
         self.setMinimumSize(720, 520)
         self.setStyleSheet("QDialog {background:white;}")
         layout = box(self, 12, 20, vertical=True)
         header = box(gap=12)
         header.addWidget(label("题库二次校验", 21, bold=True))
+        self.scope = CategoryPicker(path, allow_all=True)
+        self.scope.currentIndexChanged.connect(lambda: self.refresh())
+        header.addWidget(self.scope)
         header.addStretch()
         header.addWidget(export_cache_button(self, path))
-        self.start = Button("开始校验", "play", primary=True)
+        self.start = Button("开始 API 校验", "play", primary=True)
         self.start.clicked.connect(self.start_or_stop)
         header.addWidget(self.start)
         layout.addLayout(header)
         self.info = label("", 13, SOFT)
         self.info.setWordWrap(True)
         layout.addWidget(self.info)
+        external = box(gap=8)
+        external.addWidget(label("外部 AI 校验", 15, bold=True))
+        external.addStretch()
+        self.external_export = Button("导出校验题目 JSON")
+        self.external_export.clicked.connect(self.export_external)
+        self.prompt = Button("复制提示词", "copy")
+        self.prompt.clicked.connect(self.copy_prompt)
+        self.external_import = Button("导入校验结果")
+        self.external_import.clicked.connect(self.import_external)
+        for button in (self.external_export, self.prompt, self.external_import):
+            external.addWidget(button)
+        layout.addLayout(external)
         self.progress = QProgressBar()
         self.progress.setFixedHeight(5)
         self.progress.setTextVisible(False)
@@ -241,7 +263,7 @@ class CacheReview(QDialog):
         self.ready = []
         skipped = Counter()
         try:
-            records = cache_snapshot(self.path)
+            records = cache_snapshot(self.path, self.scope.currentData())
         except (sqlite3.Error, OSError, ValueError, TypeError):
             self.info.clear()
             self.message("暂时无法读取题库，请检查数据库后重新打开。", RED)
@@ -255,7 +277,8 @@ class CacheReview(QDialog):
                 skipped[reason] += 1
             else:
                 self.ready.append(record)
-        self.decisions = {k: v for k, v in self.decisions.items() if k in self.pending}
+        if self.scope.currentData() is None:
+            self.decisions = self.visible_decisions()
         for token, record in self.pending.items():
             item = QTreeWidgetItem(
                 self.table, [record.title, record.display_answer, record.review_answer]
@@ -271,7 +294,7 @@ class CacheReview(QDialog):
             self.settings = review_settings(self.values)
         except ValueError as exc:
             self.settings = None
-            self.info.setText(counts + "\n" + str(exc))
+            self.info.setText(counts + "\nAPI 校验 · " + str(exc))
         else:
             if self.ready:
                 endpoint = self.settings.ai_endpoint
@@ -283,12 +306,19 @@ class CacheReview(QDialog):
         self.message(summary.strip(), BLUE)
         self.update_actions()
 
+    def visible_decisions(self):
+        return {k: v for k, v in self.decisions.items() if k in self.pending}
+
     def update_actions(self):
         enabled = bool(self.pending) and not self.worker
         for button in (self.export, self.load, self.original, self.review, self.clear):
             button.setEnabled(enabled)
-        self.apply.setEnabled(enabled and bool(self.decisions))
-        self.count.setText(f"待确认 {len(self.pending)} 题 · 已选 {len(self.decisions)}")
+        selected = len(self.visible_decisions())
+        self.apply.setEnabled(enabled and bool(selected))
+        self.count.setText(f"待确认 {len(self.pending)} 题 · 已选 {selected}")
+        self.scope.setEnabled(not self.worker)
+        self.external_export.setEnabled(bool(self.ready) and not self.worker)
+        self.external_import.setEnabled(bool(self.ready) and not self.worker)
         self.start.setEnabled(bool(self.worker or (self.ready and self.settings)))
 
     def start_or_stop(self):
@@ -317,7 +347,7 @@ class CacheReview(QDialog):
     def finished_review(self):
         worker = self.worker
         self.worker = None
-        self.start.setText("开始校验")
+        self.start.setText("开始 API 校验")
         self.start.setAccessibleName(self.start.text())
         self.start.setIcon(icon("play", "white"))
         self.progress.hide()
@@ -337,7 +367,7 @@ class CacheReview(QDialog):
         if not item:
             return
         record = self.pending[item.data(0, Qt.ItemDataRole.UserRole)]
-        lines = [record.title]
+        lines = [f"{record.category} · {record.title}"]
         lines.extend(f"{chr(65 + i)}. {value}" for i, value in enumerate(record.options))
         if record.context.suggestion_title:
             lines.append(record.context.suggestion_title)
@@ -369,6 +399,36 @@ class CacheReview(QDialog):
         if choice and self.table.itemBelow(item):
             self.table.setCurrentItem(self.table.itemBelow(item))
 
+    def export_external(self):
+        name = self.scope.currentText() + "-外部校验.json"
+        if save_json(self, name, external_document(self.ready)):
+            self.message(
+                f"已导出 {len(self.ready)} 题。将文件和提示词发给外部 AI，将回复保存为 JSON 后导入校验结果。",
+                GREEN,
+            )
+
+    def copy_prompt(self):
+        QApplication.clipboard().setText(EXTERNAL_PROMPT)
+        self.message("已复制固定提示词，请与校验题目 JSON 一起发送给外部 AI。", GREEN)
+
+    def import_external(self):
+        filename, _ = QFileDialog.getOpenFileName(self, "导入外部 AI 校验结果", "", "JSON (*.json)")
+        if not filename:
+            return
+        try:
+            results = parse_external(Path(filename).read_text(encoding="utf-8-sig"), self.ready)
+            save_external_reviews(self.path, results)
+        except (OSError, sqlite3.Error, UnicodeError, TypeError):
+            self.message("导入失败，请检查文件权限、UTF-8 编码和题库数据库。", RED)
+            return
+        except ValueError as exc:
+            self.message(str(exc), RED)
+            return
+        same = sum(answer is None for _, answer in results)
+        self.refresh(
+            f"外部校验 {len(results)} 题 · 一致 {same} · 差异 {len(results) - same} · 当前范围未返回 {len(self.ready) - len(results)}"
+        )
+
     def export_pending(self):
         if save_json(self, "题库差异.json", review_document(self.pending.values())):
             self.message(
@@ -398,15 +458,16 @@ class CacheReview(QDialog):
         )
 
     def commit(self):
+        choices = self.visible_decisions()
         try:
-            apply_reviews(self.path, self.decisions)
+            apply_reviews(self.path, choices)
         except (OSError, sqlite3.Error, TypeError):
             self.message("保存失败，请检查数据库后重试。", RED)
             return
         except ValueError as exc:
             self.message(str(exc), RED)
             return
-        changed = sum(choice == "review" for choice in self.decisions.values())
-        self.refresh(
-            f"已采用 {changed} 条校验答案，保留 {len(self.decisions) - changed} 条原答案。"
-        )
+        changed = sum(choice == "review" for choice in choices.values())
+        for token in choices:
+            del self.decisions[token]
+        self.refresh(f"已采用 {changed} 条校验答案，保留 {len(choices) - changed} 条原答案。")

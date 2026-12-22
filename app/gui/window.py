@@ -148,7 +148,10 @@ class Console(QWidget):
         self.closing = False
         self.tray = None
         self.prefs = Preferences(path)
-        self.logs = Logs()
+        self.logs = Logs(self.prefs.destination_picker())
+        cache_enabled = self.prefs.fields["CACHE_ENABLED"]
+        self.logs.cache_off.setHidden(cache_enabled.isChecked())
+        cache_enabled.toggled.connect(self.logs.cache_off.setHidden)
         self.content = QStackedWidget()
         self.content.addWidget(self.logs)
         for page in self.prefs.pages:

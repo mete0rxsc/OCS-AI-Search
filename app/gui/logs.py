@@ -163,7 +163,7 @@ class Details(QWidget):
 
 
 class Logs(QWidget):
-    def __init__(self):
+    def __init__(self, destination):
         super().__init__()
         self.entries: OrderedDict[str, Entry] = OrderedDict()
         self.rows = {}
@@ -176,6 +176,11 @@ class Logs(QWidget):
         self.count = label("", 13, SOFT)
         heading.addWidget(self.count)
         heading.addStretch()
+        self.cache_off = label("缓存已关闭", 13, SOFT)
+        heading.addWidget(self.cache_off)
+        heading.addWidget(label("新题存入", 14, INK, True))
+        self.category = destination
+        heading.addWidget(self.category)
         layout.addLayout(heading)
         top = box(gap=8)
         self.filter_bar = Segments(["全部", "成功", "异常", "进行中"])

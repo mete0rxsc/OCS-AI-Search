@@ -6,9 +6,10 @@ from time import monotonic
 import httpx
 from PyQt6.QtCore import QObject, QRunnable, QThreadPool, pyqtSignal
 from PyQt6.QtGui import QTextCursor, QTextDocument
-from PyQt6.QtWidgets import QComboBox, QDialog, QProgressBar, QTextEdit, QWidget
+from PyQt6.QtWidgets import QDialog, QProgressBar, QTextEdit, QWidget
 
 from app import __version__
+from app.gui.combo import ComboBox
 from app.gui.theme import BLUE, GREEN, RED, SOFT, Button, animate, box, label, motion, picture
 from app.services.updates import DOWNLOAD_ROUTES, Release, route_url
 
@@ -62,7 +63,7 @@ class NodeProbe(QRunnable):
         asyncio.run(self.probe())
 
 
-class NodeSelector(QComboBox):
+class NodeSelector(ComboBox):
     def __init__(self, url):
         super().__init__()
         self.url = url
@@ -70,12 +71,6 @@ class NodeSelector(QComboBox):
         self.setAccessibleName("下载节点")
         self.setToolTip("展开测量安装包首字节延迟。手动选择后仅使用该节点。")
         self.setFixedSize(300, 34)
-        self.setStyleSheet("""
-            QComboBox {background:white; border:1px solid #d1d1d1; border-radius:5px; padding:0 10px;}
-            QComboBox:focus {border-color:#0f6cbd;}
-            QComboBox QAbstractItemView {background:white; padding:4px; selection-background-color:#e7f0fa; selection-color:#115ea3;}
-            QComboBox QAbstractItemView::item {min-height:30px; padding:2px 8px;}
-        """)
         self.addItem("自动切换（优先 IPv4）", None)
         for host in DOWNLOAD_ROUTES:
             self.addItem(host or "GitHub 直连", host)
@@ -166,7 +161,7 @@ class UpdateDialog(QDialog):
         selector.addWidget(label("下载节点", 14, bold=True))
         selector.addStretch()
         self.nodes = NodeSelector(release.url)
-        self.method = QComboBox(self)
+        self.method = ComboBox(self)
         self.method.hide()
         if release.full:
             self.resize(600, 565)
@@ -175,7 +170,6 @@ class UpdateDialog(QDialog):
             options.addStretch()
             self.method.setAccessibleName("更新方式")
             self.method.setFixedSize(300, 34)
-            self.method.setStyleSheet(self.nodes.styleSheet())
             saved = 100 - round(100 * release.size / release.full.size)
             self.method.addItem(f"增量更新 · {amount(release.size)} · 节省 {saved}%", release)
             self.method.addItem(f"完整更新 · {amount(release.full.size)}", release.full)
