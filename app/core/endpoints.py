@@ -34,11 +34,14 @@ class Endpoint:
 
 
 def resolve_endpoint(address: str, protocol: str, model: str) -> Endpoint:
-    parsed = urlsplit(address.strip())
+    address = address.strip()
+    if address.partition("/")[0].lower() == "api.deepseek.com":
+        address = "https://" + address
+    parsed = urlsplit(address)
     host = parsed.hostname
     if parsed.scheme not in ("http", "https") or not host or parsed.username is not None:
         raise ValueError("请输入有效的 HTTP 或 HTTPS 地址")
-    if parsed.query or parsed.fragment or any(char.isspace() for char in address.strip()):
+    if parsed.query or parsed.fragment or any(char.isspace() for char in address):
         raise ValueError("请移除地址中的空格、查询参数和片段")
     port = parsed.port
     path = re.sub(r"/+", "/", parsed.path).rstrip("/")
@@ -92,6 +95,9 @@ def resolve_endpoint(address: str, protocol: str, model: str) -> Endpoint:
             if port == 11434 and path == "/v1":
                 path = ""
             path = path.removesuffix("/api")
+        elif host == "api.deepseek.com" and protocol in ("chat", "responses") and path in ("", "/v1"):
+            # Both OpenAI-compatible routes use the official host root.
+            path = ""
         elif protocol == "anthropic" and not _VERSION.search(path) and not detected:
             path += "/v1"
         elif not path and not detected and (host == "api.openai.com" or protocol == "responses"):

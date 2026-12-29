@@ -53,6 +53,40 @@ RESPONSES = {
 }
 
 
+@pytest.mark.parametrize(
+    "address, selected, protocol, path",
+    [
+        ("api.deepseek.com", "auto", "chat", "/chat/completions"),
+        ("https://api.deepseek.com/", "chat", "chat", "/chat/completions"),
+        ("https://api.deepseek.com/v1", "auto", "chat", "/chat/completions"),
+        ("https://api.deepseek.com/v1/chat/completions", "chat", "chat", "/chat/completions"),
+        ("https://api.deepseek.com", "responses", "responses", "/responses"),
+        ("https://api.deepseek.com/v1/responses", "auto", "responses", "/responses"),
+    ],
+)
+def test_deepseek_openai_request(address, selected, protocol, path):
+    settings = Settings.from_values({
+        "AI_BASE_URL": address, "AI_PROTOCOL": selected,
+        "AI_MODEL": "deepseek-flash", "AI_API_KEY": "demo",
+    })
+    calls = []
+
+    def reply(request):
+        calls.append(request)
+        return httpx.Response(200, json=RESPONSES[protocol])
+
+    with TestClient(create_app(settings, ai_transport=httpx.MockTransport(reply))) as client:
+        result = client.post("/query", json={"title": "question", "type": "多选"}).json()
+    request, = calls
+    assert request.method == "POST"
+    assert str(request.url) == "https://api.deepseek.com" + path
+    assert request.headers["authorization"] == "Bearer demo"
+    body = json.loads(request.content)
+    assert body["model"] == "deepseek-flash" and body["stream"] is False
+    assert body["messages" if protocol == "chat" else "input"][-1]["role"] == "user"
+    assert result["data"]["answer"] == "A#C"
+
+
 @pytest.mark.parametrize("protocol", RESPONSES)
 def test_search_to_model_to_ocs(protocol):
     events, calls = [], []
