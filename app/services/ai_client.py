@@ -48,6 +48,13 @@ class AIClient:
             logger.warning("AI upstream returned HTTP %s", response.status_code)
             if response.status_code in (401, 403):
                 raise AIServiceError("AI API Key 无效或没有调用权限")
+            if endpoint.is_deepseek:
+                if response.status_code == 402:
+                    raise AIServiceError("DeepSeek 余额不足（HTTP 402），请检查当前 API Key 所属账户的余额")
+                if response.status_code == 400:
+                    raise AIServiceError(
+                        "DeepSeek 请求参数错误（HTTP 400），请核对模型 ID 和输入内容，图片题请选择 Flash"
+                    )
             if response.status_code in (404, 405):
                 raise AIServiceError(
                     f"AI 接口返回 HTTP {response.status_code}（{name}），"

@@ -27,6 +27,7 @@ The default address is `127.0.0.1:8000`. If the port is busy, the desktop app pi
 
 | Protocol | AI_PROTOCOL | Example request path |
 | --- | --- | --- |
+| DeepSeek official | `deepseek` | `https://api.deepseek.com/chat/completions` |
 | OpenAI Chat Completions | `chat` | `/v1/chat/completions` |
 | OpenAI Responses | `responses` | `/v1/responses` |
 | Anthropic Messages | `anthropic` | `/v1/messages` |

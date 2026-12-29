@@ -36,13 +36,14 @@ REVIEW_DEFAULTS = {
 
 
 def review_settings(values: dict[str, str]) -> Settings:
-    if not values.get("REVIEW_BASE_URL", "").strip():
+    protocol = values.get("REVIEW_PROTOCOL", "auto").strip().lower()
+    if protocol != "deepseek" and not values.get("REVIEW_BASE_URL", "").strip():
         raise ValueError("请在「题库缓存」中填写校验接口地址。")
     try:
         settings = Settings.from_values(
             {
-                "AI_BASE_URL": values["REVIEW_BASE_URL"],
-                "AI_PROTOCOL": values.get("REVIEW_PROTOCOL", "auto"),
+                "AI_BASE_URL": values.get("REVIEW_BASE_URL", ""),
+                "AI_PROTOCOL": protocol,
                 "AI_API_KEY": values.get("REVIEW_API_KEY", ""),
                 "AI_MODEL": values.get("REVIEW_MODEL", ""),
                 "AI_TIMEOUT_SECONDS": values.get("AI_TIMEOUT_SECONDS", "60"),
@@ -56,7 +57,9 @@ def review_settings(values: dict[str, str]) -> Settings:
         primary = Settings.from_values({k: v for k, v in values.items() if k.startswith("AI_")})
     except ConfigurationError:
         primary = None
-    if primary and settings.ai_endpoint == primary.ai_endpoint:
+    if primary and (settings.ai_endpoint.url, settings.ai_endpoint.model) == (
+        primary.ai_endpoint.url, primary.ai_endpoint.model
+    ):
         raise ValueError("校验接口和模型与「AI 答题」相同，请更换校验模型或接口。")
     return settings
 

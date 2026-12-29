@@ -27,6 +27,10 @@ def build_request(
     protocol = endpoint.protocol
     model = endpoint.model
     bearer = {"Authorization": f"Bearer {key}"} if key else {}
+    if protocol == "deepseek":
+        if model == "deepseek-v4-pro" and isinstance(messages[-1]["content"], list):
+            raise InvalidImageInput("DeepSeek Pro 仅支持文本题，图片题请选择 DeepSeek Flash")
+        return bearer, {"model": model, "messages": messages, "stream": False}
     if protocol == "chat":
         return bearer, {"model": model, "messages": messages, "temperature": 0, "stream": False}
 

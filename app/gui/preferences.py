@@ -12,6 +12,7 @@ from PyQt6.QtWidgets import (
     QLineEdit,
     QMessageBox,
     QScrollArea,
+    QStackedWidget,
     QWidget,
 )
 
@@ -25,7 +26,7 @@ from app.core.config import (
     read_env,
     save_env,
 )
-from app.core.endpoints import AI_PROTOCOLS, resolve_endpoint
+from app.core.endpoints import AI_PROTOCOLS, DEEPSEEK_BASE, DEEPSEEK_MODELS, resolve_endpoint
 from app.gui.cache_preview import CachePreview
 from app.gui.cache_review import CacheReview, export_cache_button
 from app.gui.category import CategoryPicker, NewCategoryDialog
@@ -67,6 +68,75 @@ def choices(items, selected):
     return menu
 
 
+def model_control(protocol, fields, prefix="AI", preferences=None):
+    address = fields[f"{prefix}_BASE_URL"]
+    model = fields[f"{prefix}_MODEL"]
+    key = fields[f"{prefix}_API_KEY"]
+    stack = QStackedWidget()
+    stack.addWidget(model)
+    picker = choices(DEEPSEEK_MODELS, "deepseek-flash")
+    picker.setAccessibleName("DeepSeek 官方模型")
+    picker.setMinimumWidth(0)
+    picker.setMaximumWidth(model.maximumWidth())
+    picker.setFixedHeight(model.height())
+    stack.addWidget(picker)
+    stack.setFixedHeight(model.height())
+    inputs = {"BASE_URL": address, "MODEL": model, "API_KEY": key}
+    saved = preferences.values if preferences else {}
+    alternate = {
+        suffix: saved[f"{prefix}_ALTERNATE_{suffix}"] for suffix in inputs
+        if f"{prefix}_ALTERNATE_{suffix}" in saved
+    }
+    was_official = protocol.currentData() == "deepseek"
+
+    def update(field, suffix, value):
+        if field.text() != value:
+            field.setText(value)
+            if preferences:
+                preferences.change(f"{prefix}_{suffix}", value)
+
+    def swap_profile(official):
+        nonlocal alternate
+        current = {suffix: field.text().strip() for suffix, field in inputs.items()}
+        if official:
+            try:
+                endpoint = resolve_endpoint(address.text(), "auto", model.text())
+            except ValueError:
+                endpoint = None
+            if endpoint and endpoint.is_deepseek:
+                return
+            if alternate.get("BASE_URL") != DEEPSEEK_BASE:
+                alternate = {"BASE_URL": DEEPSEEK_BASE, "MODEL": "deepseek-flash", "API_KEY": ""}
+        elif not alternate or alternate.get("BASE_URL") == DEEPSEEK_BASE:
+            return
+        for suffix, field in inputs.items():
+            update(field, suffix, alternate.get(suffix, ""))
+            if preferences:
+                preferences.change(f"{prefix}_ALTERNATE_{suffix}", current[suffix])
+        alternate = current
+
+    def select_protocol():
+        nonlocal was_official
+        official = protocol.currentData() == "deepseek"
+        if official != was_official:
+            swap_profile(official)
+            was_official = official
+        address.setReadOnly(official)
+        stack.setCurrentWidget(picker if official else model)
+        if official:
+            selected = model.text().strip().lower()
+            if selected not in DEEPSEEK_MODELS:
+                selected = "deepseek-flash"
+            update(address, "BASE_URL", DEEPSEEK_BASE)
+            picker.setCurrentIndex(picker.findData(selected))
+            update(model, "MODEL", selected)
+
+    picker.currentIndexChanged.connect(lambda: update(model, "MODEL", picker.currentData()))
+    protocol.currentIndexChanged.connect(select_protocol)
+    select_protocol()
+    return stack
+
+
 def endpoint_preview(protocol, fields, prefix="AI"):
     preview = label("", 13, SOFT)
     preview.setWordWrap(True)
@@ -91,7 +161,10 @@ def endpoint_preview(protocol, fields, prefix="AI"):
         if endpoint.protocol == "gemini" and not endpoint.model:
             preview.setText(f"{name} · 填写模型名称后显示实际请求地址")
             return
-        preview.setText(f"{name}  ·  POST {endpoint.url}")
+        detail = f"{name}  ·  POST {endpoint.url}"
+        if endpoint.model != model.text().strip() and endpoint.is_deepseek:
+            detail += f"  ·  实际模型 {endpoint.model}"
+        preview.setText(detail)
 
     address.textChanged.connect(refresh)
     model.textChanged.connect(refresh)
@@ -231,7 +304,10 @@ class Preferences(QObject):
         )
         row(form, "接口地址", self.edit("AI_BASE_URL", 380), "支持根地址和完整请求地址")
         row(form, "API Key", self.edit("AI_API_KEY", 380, "输入答题服务密钥"))
-        row(form, "模型名称", self.edit("AI_MODEL", 380, "输入模型 ID"))
+        self.edit("AI_MODEL", 380, "输入模型 ID")
+        self.ai_model = model_control(self.protocol, self.fields, preferences=self)
+        self.ai_model.setFixedWidth(380)
+        row(form, "模型名称", self.ai_model)
         self.preview_url = endpoint_preview(self.protocol, self.fields)
         form.addSpacing(10)
         form.addWidget(self.preview_url)
@@ -452,7 +528,10 @@ class Preferences(QObject):
         row(form, "校验协议", self.review_protocol)
         row(form, "校验接口地址", self.edit("REVIEW_BASE_URL", 380, "输入根地址或完整请求地址"))
         row(form, "校验 API Key", self.edit("REVIEW_API_KEY", 380, "输入校验服务密钥"))
-        row(form, "校验模型", self.edit("REVIEW_MODEL", 380, "输入模型 ID"))
+        self.edit("REVIEW_MODEL", 380, "输入模型 ID")
+        self.review_model = model_control(self.review_protocol, self.fields, "REVIEW", self)
+        self.review_model.setFixedWidth(380)
+        row(form, "校验模型", self.review_model)
         form.addSpacing(10)
         form.addWidget(endpoint_preview(self.review_protocol, self.fields, "REVIEW"))
         return panel

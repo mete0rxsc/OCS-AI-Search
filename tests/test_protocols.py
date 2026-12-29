@@ -4,9 +4,10 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from app.core.config import Settings
+from app.core.config import ConfigurationError, Settings
 from app.core.endpoints import resolve_endpoint
 from app.main import create_app
+from app.services.cache_review import review_settings
 
 
 @pytest.mark.parametrize(
@@ -85,6 +86,91 @@ def test_deepseek_openai_request(address, selected, protocol, path):
     assert body["model"] == "deepseek-flash" and body["stream"] is False
     assert body["messages" if protocol == "chat" else "input"][-1]["role"] == "user"
     assert result["data"]["answer"] == "A#C"
+
+
+@pytest.mark.parametrize("protocol", ["auto", "chat", "deepseek"])
+@pytest.mark.parametrize("model", ["deepseek-v4.1-flash", "deepseek-v4-flash", "deepseek-flash"])
+def test_deepseek_flash_upgrade(protocol, model):
+    settings = Settings.from_values({
+        "AI_BASE_URL": "https://api.deepseek.com/v1/chat/completions",
+        "AI_PROTOCOL": protocol, "AI_MODEL": model, "AI_API_KEY": "answer-key",
+    })
+    calls, events = [], []
+
+    def reply(request):
+        calls.append(request)
+        if json.loads(request.content)["model"] != "deepseek-flash":
+            return httpx.Response(400, json={"error": {"message": "invalid model"}})
+        message = {"reasoning_content": "B", "content": ANSWER}
+        return httpx.Response(200, json={"choices": [{"message": message}]})
+
+    app = create_app(settings, ai_transport=httpx.MockTransport(reply), on_entry=events.append)
+    with TestClient(app) as client:
+        result = client.post("/query", json={"title": "question", "type": "多选"}).json()
+    assert result["data"]["answer"] == "A#C"
+    request, = calls
+    assert request.method == "POST" and str(request.url) == "https://api.deepseek.com/chat/completions"
+    assert request.headers["authorization"] == "Bearer answer-key"
+    assert "answer-key" not in str(events)
+    body = json.loads(request.content)
+    assert [msg["role"] for msg in body["messages"]] == ["system", "user"]
+    assert body["stream"] is False
+    if protocol == "deepseek":
+        assert set(body) == {"model", "messages", "stream"}
+    assert resolve_endpoint("https://relay.test/v1", "chat", model).model == model
+
+
+def test_deepseek_official_defaults_and_review():
+    values = {"AI_PROTOCOL": "deepseek", "AI_API_KEY": "answer-key"}
+    settings = Settings.from_values(values)
+    assert settings.ai_base_url == "https://api.deepseek.com"
+    assert settings.ai_model == "deepseek-flash" and settings.ai_configured
+    assert not Settings.from_values({"AI_PROTOCOL": "deepseek", "DEEPSEEK_API_KEY": "search"}).ai_configured
+    with pytest.raises(ConfigurationError, match="deepseek-flash"):
+        Settings.from_values({**values, "AI_MODEL": "unknown"})
+    review = {"REVIEW_PROTOCOL": "deepseek", "REVIEW_API_KEY": "review-key"}
+    with pytest.raises(ValueError, match="相同"):
+        review_settings({**review, "AI_BASE_URL": "api.deepseek.com", "AI_MODEL": "deepseek-v4.1-flash"})
+    reviewer = review_settings({**values, **review, "REVIEW_MODEL": "deepseek-v4-pro"})
+    assert reviewer.ai_api_key == "review-key" and reviewer.ai_endpoint.model == "deepseek-v4-pro"
+    assert reviewer.ai_endpoint.url == settings.ai_endpoint.url
+
+
+@pytest.mark.parametrize("status, hint", [(400, "请求参数"), (402, "余额不足")])
+def test_deepseek_errors(status, hint):
+    settings = Settings(ai_protocol="deepseek", ai_api_key="demo")
+    calls = []
+
+    def reply(request):
+        calls.append(request)
+        return httpx.Response(status, json={"error": {"message": "private details"}})
+
+    with TestClient(create_app(settings, ai_transport=httpx.MockTransport(reply))) as client:
+        result = client.post("/query", json={"title": "question"}).json()
+    assert len(calls) == 1 and result["code"] == 1
+    assert hint in result["message"] and str(status) in result["message"]
+    assert "private" not in result["message"]
+
+
+def test_deepseek_image_and_text_models():
+    calls = []
+
+    def reply(request):
+        calls.append(json.loads(request.content))
+        return httpx.Response(200, json=RESPONSES["chat"])
+
+    image = "https://example.org/test.png"
+    for model in ("deepseek-flash", "deepseek-v4-pro"):
+        settings = Settings(ai_protocol="deepseek", ai_model=model, ai_api_key="demo")
+        with TestClient(create_app(settings, ai_transport=httpx.MockTransport(reply))) as client:
+            result = client.post("/query", json={"title": "question", "images": [image]}).json()
+            if model == "deepseek-flash":
+                assert result["code"] == 0
+                assert calls[0]["messages"][1]["content"][1]["image_url"]["url"] == image
+            else:
+                assert result["code"] == 1 and "Flash" in result["message"] and len(calls) == 1
+                assert client.post("/query", json={"title": "text"}).json()["code"] == 0
+                assert calls[-1]["model"] == model
 
 
 @pytest.mark.parametrize("protocol", RESPONSES)

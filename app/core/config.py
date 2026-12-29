@@ -12,7 +12,7 @@ from urllib.parse import urlparse
 
 from dotenv import dotenv_values, set_key
 
-from app.core.endpoints import AI_PROTOCOLS, Endpoint, resolve_endpoint
+from app.core.endpoints import AI_PROTOCOLS, DEEPSEEK_BASE, Endpoint, resolve_endpoint
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 # PyInstaller replaces the resource directory during upgrades. Keep user data separate.
@@ -149,8 +149,10 @@ class Settings:
         if protocol not in AI_PROTOCOLS:
             raise ConfigurationError("AI_PROTOCOL 无效，请重新选择接口协议")
         try:
-            resolve_endpoint(base_url, protocol, get("AI_MODEL"))
+            endpoint = resolve_endpoint(base_url, protocol, get("AI_MODEL"))
         except ValueError as exc:
+            if protocol == "deepseek":
+                raise ConfigurationError(str(exc)) from exc
             raise ConfigurationError("AI_BASE_URL 地址或模型名称无效，请检查接口设置") from exc
 
         host = get("HOST")
@@ -198,10 +200,10 @@ class Settings:
             if get(name) and (not get(name).isascii() or not get(name).isprintable()):
                 raise ConfigurationError(f"{name} 包含无效字符")
         return cls(
-            ai_base_url=base_url,
+            ai_base_url=DEEPSEEK_BASE if protocol == "deepseek" else base_url,
             ai_protocol=protocol,
             ai_api_key=get("AI_API_KEY"),
-            ai_model=get("AI_MODEL"),
+            ai_model=endpoint.model if protocol == "deepseek" else get("AI_MODEL"),
             ai_timeout_seconds=_positive_float("AI_TIMEOUT_SECONDS", get("AI_TIMEOUT_SECONDS")),
             ai_max_concurrent_requests=_positive_int(
                 "AI_MAX_CONCURRENT_REQUESTS", get("AI_MAX_CONCURRENT_REQUESTS")

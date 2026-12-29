@@ -27,6 +27,7 @@
 
 | 协议 | AI_PROTOCOL | 请求路径示例 |
 | --- | --- | --- |
+| DeepSeek 官方 | `deepseek` | `https://api.deepseek.com/chat/completions` |
 | OpenAI Chat Completions | `chat` | `/v1/chat/completions` |
 | OpenAI Responses | `responses` | `/v1/responses` |
 | Anthropic Messages | `anthropic` | `/v1/messages` |
@@ -34,6 +35,8 @@
 | Ollama Chat | `ollama` | `/api/chat` |
 
 可以直接粘贴完整地址，程序会清理重复的路径后缀。Gemini 完整地址中的模型名优先于 `AI_MODEL`。本地 Ollama 可填 `http://localhost:11434`，密钥留空。Gemini 和 Ollama 图片题需要 Base64 图片。
+
+在首次设置、「AI 答题」或「题库二次校验」中选择「DeepSeek 官方」，填写对应的 API Key，程序自动填入并锁定官方地址。默认使用 Flash（`deepseek-flash`），纯文本题也可选择 Pro（`deepseek-v4-pro`）。[DeepSeek 官方模型说明](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/)
 
 ## 一道题如何得到答案
 

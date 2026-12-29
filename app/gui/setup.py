@@ -9,7 +9,7 @@ from PyQt6.QtWidgets import QDialog, QLineEdit, QStackedWidget, QWidget
 
 from app.core.config import ConfigurationError, Settings, read_env, save_env
 from app.core.endpoints import AI_PROTOCOLS
-from app.gui.preferences import choices, endpoint_preview
+from app.gui.preferences import choices, endpoint_preview, model_control
 from app.gui.theme import (
     BLUE,
     GREEN,
@@ -123,9 +123,13 @@ class SetupDialog(QDialog):
             caption = label(title, bold=True)
             caption.setFixedWidth(82)
             row.addWidget(caption)
-            row.addWidget(field)
-            form.addLayout(row)
             self.fields[key] = field
+            if key == "AI_MODEL":
+                self.ai_model = model_control(self.protocol, self.fields)
+                row.addWidget(self.ai_model)
+            else:
+                row.addWidget(field)
+            form.addLayout(row)
         self.fields["AI_BASE_URL"].setText(Settings().ai_base_url)
         self.fields["AI_API_KEY"].setEchoMode(QLineEdit.EchoMode.Password)
         self.preview_url = endpoint_preview(self.protocol, self.fields)

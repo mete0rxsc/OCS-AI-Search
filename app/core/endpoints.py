@@ -6,12 +6,19 @@ from urllib.parse import quote, unquote, urlsplit
 
 AI_PROTOCOLS = {
     "auto": "自动识别",
+    "deepseek": "DeepSeek 官方",
     "chat": "OpenAI Chat Completions",
     "responses": "OpenAI Responses",
     "anthropic": "Anthropic Messages",
     "gemini": "Google Gemini",
     "ollama": "Ollama Chat",
 }
+DEEPSEEK_BASE = "https://api.deepseek.com"
+DEEPSEEK_MODELS = {
+    "deepseek-flash": "Flash · deepseek-flash",
+    "deepseek-v4-pro": "Pro · deepseek-v4-pro",
+}
+_FLASH_ALIASES = {"deepseek-v4.1-flash", "deepseek-v4-flash", "deepseek-v4-flash-vision-exp"}
 _SUFFIXES = {
     "chat": "/chat/completions",
     "responses": "/responses",
@@ -32,8 +39,28 @@ class Endpoint:
     def requires_key(self) -> bool:
         return self.protocol != "ollama"
 
+    @property
+    def is_deepseek(self) -> bool:
+        parsed = urlsplit(self.url)
+        return (
+            parsed.scheme == "https" and parsed.hostname == "api.deepseek.com"
+            and parsed.port in (None, 443)
+        )
+
+
+def deepseek_model(model: str) -> str:
+    model = model.strip().lower()
+    if not model or model in _FLASH_ALIASES:
+        return "deepseek-flash"
+    if model not in DEEPSEEK_MODELS:
+        raise ValueError("请选择 DeepSeek 官方模型 deepseek-flash 或 deepseek-v4-pro")
+    return model
+
 
 def resolve_endpoint(address: str, protocol: str, model: str) -> Endpoint:
+    if protocol == "deepseek":
+        return Endpoint(protocol, DEEPSEEK_BASE + _SUFFIXES["chat"], deepseek_model(model))
+
     address = address.strip()
     if address.partition("/")[0].lower() == "api.deepseek.com":
         address = "https://" + address
@@ -98,6 +125,8 @@ def resolve_endpoint(address: str, protocol: str, model: str) -> Endpoint:
         elif host == "api.deepseek.com" and protocol in ("chat", "responses") and path in ("", "/v1"):
             # Both OpenAI-compatible routes use the official host root.
             path = ""
+            if model.lower() in _FLASH_ALIASES:
+                model = "deepseek-flash"
         elif protocol == "anthropic" and not _VERSION.search(path) and not detected:
             path += "/v1"
         elif not path and not detected and (host == "api.openai.com" or protocol == "responses"):
